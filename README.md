@@ -2,4 +2,4 @@
 
 Vue 3 + TypeScript 前端、Go 后端。
 
-已上线：https://thirteenash.bytecraft.xin 。
+已上线：https://bytecraft.com.cn 。
