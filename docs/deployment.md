@@ -4,9 +4,9 @@
 
 ## 访问地址
 
-- 网站：https://thirteenash.bytecraft.xin
-- 后台：https://thirteenash.bytecraft.xin/admin/login
-- 健康检查：https://thirteenash.bytecraft.xin/api/health
+- 网站：https://thirteenash.bytecraft.com.cn
+- 后台：https://thirteenash.bytecraft.com.cn/admin/login
+- 健康检查：https://thirteenash.bytecraft.com.cn/api/health
 
 域名 A 记录已指向 `8.137.151.20`，HTTP 自动跳转 HTTPS。
 后台保留部署前本地数据库中的 `admin` 账号及密码，登录会话不迁移。
@@ -37,4 +37,3 @@
 
 数据库使用独立随机密码，存储在服务器配置和宝塔数据库管理中。生产环境启用 `COOKIE_SECURE=true`。
 Let's Encrypt 证书已登记到宝塔续期管理；HTTP 验证目录为 `/www/wwwroot/java_node_ssl`。
-首次签发证书有效期至 2027-02-04，后续由宝塔续期。

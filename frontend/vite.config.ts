@@ -8,8 +8,13 @@ import Inspector from "vite-plugin-vue-inspector";
 export default defineConfig({
   plugins: [
     vue(),
+    //使用自定义的一款编辑器
     Inspector({
-      launchEditor: "code",
+      launchEditor:
+        process.env.LAUNCH_EDITOR ||
+        (process.platform === "win32"
+          ? fileURLToPath(new URL("./openidea.cmd", import.meta.url))
+          : "code"),
       toggleButtonVisibility: "always",
     }),
   ],

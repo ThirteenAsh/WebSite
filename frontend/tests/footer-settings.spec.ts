@@ -64,6 +64,49 @@ async function fixture(page: Page) {
   return state;
 }
 
+test("个人简介卡片显示后台保存的 Markdown，兼容旧设置和手机", async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  const trigger = page.getByRole("button", { name: "单击打开简介" });
+  const dialog = page.getByRole("dialog");
+  await page.goto("/");
+  await trigger.scrollIntoViewIfNeeded();
+  const heading = page.locator("#about-title");
+  const headingX = () => heading.evaluate((el) => el.getBoundingClientRect().x);
+  const initialX = await headingX();
+  await trigger.click();
+  await expect(dialog).toContainText(state.settings.about);
+  expect(await headingX()).toBe(initialX);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await headingX()).toBe(initialX);
+  await page.goto("/admin/settings");
+  await page.getByLabel("卡片标题").fill("色彩绚丽的邀请函");
+  await page
+    .getByLabel("卡片正文")
+    .fill(
+      "你好，**旅行者**！欢迎来到我的主页。\n这里分享我的作品、学习笔记和生活中的片刻。\n\n- 写代码\n- 画画\n\n<script>alert(1)</script>",
+    );
+  await page.getByRole("button", { name: "保存设置" }).click();
+  await expect(page.locator(".toast")).toContainText("站点设置已保存");
+  for (const [width, height] of [
+    [1440, 810],
+    [375, 812],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await trigger.click();
+    await expect(dialog).toHaveAccessibleName("色彩绚丽的邀请函");
+    await expect(dialog.locator("strong")).toHaveText("旅行者");
+    await expect(dialog.locator("script")).toHaveCount(0);
+    await expect(dialog.locator("article")).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "关闭个人简介" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(state.errors).toEqual([]);
+});
+
 test("隐藏备案保留自定义信息，刷新后可重新开启", async ({ page }) => {
   const state = await fixture(page);
   state.settings.police_number = "自定义公安备案 123456号";

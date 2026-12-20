@@ -11,6 +11,8 @@ type SiteSettings struct {
 	HeroHighlight  string   `json:"hero_highlight"`
 	Intro          string   `json:"intro"`
 	About          string   `json:"about"`
+	ProfileTitle   string   `json:"profile_title"`
+	ProfileBody    string   `json:"profile_body"`
 	AvatarURL      string   `json:"avatar_url"`
 	GitHubUsername string   `json:"github_username"`
 	GitHubURL      string   `json:"github_url"`

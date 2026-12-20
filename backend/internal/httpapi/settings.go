@@ -77,7 +77,11 @@ func (a *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "备案链接须为有效的 http 或 https 地址")
 		return
 	}
-	for _, v := range []string{s.Tagline, s.HeroTitle, s.HeroHighlight, s.Intro, s.About} {
+	if utf8.RuneCountInString(s.ProfileTitle) > 16 {
+		fail(w, 400, "个人简介卡片标题最多 16 字")
+		return
+	}
+	for _, v := range []string{s.Tagline, s.HeroTitle, s.HeroHighlight, s.Intro, s.About, s.ProfileBody} {
 		if utf8.RuneCountInString(v) > 3000 {
 			fail(w, 400, "介绍文字过长")
 			return

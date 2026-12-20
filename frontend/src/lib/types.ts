@@ -44,6 +44,8 @@ export interface SiteSettings {
   hero_highlight: string;
   intro: string;
   about: string;
+  profile_title?: string;
+  profile_body?: string;
   avatar_url: string;
   github_username: string;
   github_url: string;

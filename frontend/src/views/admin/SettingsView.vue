@@ -136,6 +136,24 @@ onMounted(load);
         </label>
       </section>
       <section class="admin-panel settings-panel">
+        <h2>个人简介卡片</h2>
+        <label
+          >卡片标题<input
+            v-model="settings.profile_title"
+            maxlength="16"
+            placeholder="个人简介"
+        /></label>
+        <label
+          >卡片正文
+          <textarea
+            v-model="settings.profile_body"
+            rows="8"
+            maxlength="3000"
+            :placeholder="settings.about"
+          />
+        </label>
+      </section>
+      <section class="admin-panel settings-panel">
         <h2>页脚与备案信息</h2>
         <label
           >版权文字<input v-model="settings.copyright_text" maxlength="200"

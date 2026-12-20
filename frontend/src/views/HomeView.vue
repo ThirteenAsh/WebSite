@@ -5,6 +5,7 @@ import type { Content, Page } from "../lib/types";
 import Icon from "../components/Icon.vue";
 import ContentCard from "../components/ContentCard.vue";
 import HomeIntro from "../components/HomeIntro.vue";
+import ProfileLetter from "../components/ProfileLetter.vue";
 import InfiniteLoader from "../components/InfiniteLoader.vue";
 import { useInfiniteFeed } from "../lib/infiniteFeed";
 const {
@@ -54,10 +55,13 @@ onMounted(load);
     </div>
     <div class="about-copy">
       <p class="eyebrow">A LITTLE ABOUT ME</p>
-      <h2 id="about-title">
-        你好，我是 {{ site.settings?.name || "ThirteenAsh"
-        }}<span class="heading-dot">.</span>
-      </h2>
+      <div class="about-heading">
+        <h2 id="about-title">
+          你好，我是 {{ site.settings?.name || "ThirteenAsh"
+          }}<span class="heading-dot">.</span>
+        </h2>
+        <ProfileLetter v-if="site.settings" :settings="site.settings" />
+      </div>
       <p v-if="site.settings?.about" class="about-description">
         {{ site.settings.about }}
       </p>

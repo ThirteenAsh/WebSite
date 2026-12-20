@@ -1145,11 +1145,17 @@ hr {
 .about-copy > .eyebrow {
   margin-bottom: 12px;
 }
+.about-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 16px;
+}
 .about-section h2 {
   font-size: 30px;
   line-height: 1.5;
   letter-spacing: -0.8px;
-  margin-bottom: 16px;
 }
 .about-description {
   white-space: pre-line;
@@ -3263,6 +3269,8 @@ label > .paper-select {
   .about-section h2 {
     font-size: 25px;
     letter-spacing: -0.5px;
+  }
+  .about-heading {
     margin-bottom: 13px;
   }
   .about-description {
