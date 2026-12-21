@@ -151,6 +151,8 @@ func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) 
 	jsonResponse(w, 200, c)
 }
 func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
+	a.uploadMu.Lock()
+	defer a.uploadMu.Unlock()
 	var input contentInput
 	if !decode(w, r, &input) {
 		return
@@ -208,6 +210,8 @@ func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 201, map[string]int64{"id": id})
 }
 func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
+	a.uploadMu.Lock()
+	defer a.uploadMu.Unlock()
 	id, ok := contentID(w, r)
 	if !ok {
 		return

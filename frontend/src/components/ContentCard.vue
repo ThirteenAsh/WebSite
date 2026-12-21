@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { useProjectCard } from "../lib/traffic";
 import type { Content } from "../lib/types";
 import {
   contentPath,
@@ -18,6 +19,8 @@ const props = defineProps<{
   homePreview?: boolean;
 }>();
 const repo = computed(() => repoDisplay(props.content));
+const card = ref<HTMLElement>();
+const track = useProjectCard(card, () => props.content);
 const labels = computed(() => splitLineTags(props.content.label));
 const projectLabels = computed(() => {
   if (labels.value.length) return labels.value;
@@ -32,7 +35,11 @@ const bodyPreview = computed(
 );
 </script>
 <template>
-  <article v-if="content.kind === 'project'" class="project-card paper-card">
+  <article
+    v-if="content.kind === 'project'"
+    ref="card"
+    class="project-card paper-card"
+  >
     <aside class="project-date">
       <strong>项目 {{ String((index ?? 0) + 1).padStart(2, "0") }}</strong>
       <span>{{ repo.updated_at ? "仓库更新" : "发布于" }}</span>
@@ -67,6 +74,8 @@ const bodyPreview = computed(
           <a
             v-if="repo.url"
             :href="repo.url"
+            @click="track('github')"
+            @auxclick.middle="track('github')"
             target="_blank"
             rel="noopener noreferrer"
             class="project-pill repository-link"
@@ -84,6 +93,8 @@ const bodyPreview = computed(
         <a
           v-if="content.release_url"
           :href="content.release_url"
+          @click="track('downloads')"
+          @auxclick.middle="track('downloads')"
           target="_blank"
           rel="noopener noreferrer"
           class="project-pill"
@@ -100,6 +111,8 @@ const bodyPreview = computed(
         <a
           v-if="content.demo_url"
           :href="content.demo_url"
+          @click="track('demo')"
+          @auxclick.middle="track('demo')"
           target="_blank"
           rel="noopener noreferrer"
           class="project-pill"

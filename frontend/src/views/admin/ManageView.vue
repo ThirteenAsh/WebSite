@@ -369,6 +369,9 @@ async function remove(c: Content) {
           />
           <button type="submit" class="btn secondary">搜索</button>
         </form>
+        <p v-if="isProject && savingOrder" class="project-order-hint" role="status">
+          正在保存作品顺序…
+        </p>
         <div v-if="loading" class="loading-panel">正在读取内容…</div>
         <div v-else-if="error" class="error-panel" role="alert">
           {{ error }} <button class="text-link" @click="load">重试</button>
@@ -461,7 +464,7 @@ async function remove(c: Content) {
                     </div>
                   </div>
                 </td>
-                <td>
+                <td class="record-title">
                   <RouterLink :to="adminContentPath(c)" class="table-title">{{
                     contentDescription(c)
                   }}</RouterLink>
@@ -470,14 +473,17 @@ async function remove(c: Content) {
                     }}<span v-if="c.featured"> · 首页精选</span>
                   </div>
                 </td>
-                <td>
+                <td class="record-status">
                   <span class="status-badge" :class="c.status">{{
                     c.status === "published" ? "已发布" : "草稿"
                   }}</span>
                 </td>
-                <td class="mono">{{ c.view_count }} / {{ c.like_count }}</td>
+                <td class="mono">
+                  <span class="mobile-label">浏览 </span>{{ c.view_count }} /
+                  <span class="mobile-label">点赞 </span>{{ c.like_count }}
+                </td>
                 <td class="table-date">{{ formatDate(c.updated_at) }}</td>
-                <td>
+                <td class="record-actions">
                   <div class="row-actions">
                     <RouterLink :to="adminContentPath(c)" class="text-link"
                       >编辑</RouterLink
@@ -591,5 +597,160 @@ async function remove(c: Content) {
 }
 .project-drop-after {
   box-shadow: inset 0 -3px var(--accent);
+}
+.mobile-label {
+  display: none;
+}
+@media (max-width: 1099px) {
+  .content-table,
+  .content-table tbody {
+    display: block;
+    min-width: 0;
+  }
+  .content-table thead {
+    display: none;
+  }
+  .content-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .content-table tr:last-child {
+    border-bottom: 0;
+  }
+  .content-table tr td,
+  .project-order-table tr .record-title {
+    padding: 0;
+    border: 0;
+    max-width: none;
+    min-width: 0;
+  }
+  .content-table .record-title {
+    grid-area: 1/1;
+  }
+  .content-table .record-status {
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  .table-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+  .table-subtitle {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .content-table td:is(.mono, .table-date) {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .mobile-label {
+    display: inline;
+  }
+  .table-date {
+    text-align: right;
+  }
+  .record-actions {
+    grid-column: 1/-1;
+  }
+  .row-actions {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .row-actions .text-link {
+    min-height: 39px;
+    padding: 6px 11px;
+  }
+  .project-order-table tr .project-order-cell {
+    grid-area: 1/2;
+    width: auto;
+    align-self: start;
+  }
+  .project-order-table .record-status {
+    grid-area: 2/2;
+  }
+  .project-order-table .table-date {
+    grid-area: 2/1;
+    justify-self: start;
+  }
+  .project-order-table .mono {
+    grid-area: 3/1/4/-1;
+  }
+  .project-order-controls .project-drag-handle {
+    display: none;
+  }
+  .project-order-buttons {
+    display: flex;
+    gap: 6px;
+  }
+  .project-order-buttons button {
+    height: 39px;
+    width: 39px;
+    border-color: var(--line);
+    color: var(--ink);
+    background: var(--code);
+  }
+  .project-order-buttons svg {
+    width: 18px;
+    height: 18px;
+  }
+  .table-footer {
+    flex-wrap: wrap;
+    padding: 14px;
+    gap: 12px;
+  }
+  .table-footer .pagination {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+@media (max-width: 540px) {
+  .admin-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 14px;
+  }
+  .admin-filters:has(.paper-select) .input-icon {
+    grid-column: 1/-1;
+  }
+  .admin-filters .paper-select {
+    width: 100%;
+  }
+  .content-table tr {
+    padding: 14px 12px;
+  }
+  .row-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .row-actions .text-link {
+    padding: 6px 2px;
+  }
+  .project-order-table .row-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .project-order-table .featured-action {
+    grid-area: 2/1/3/3;
+  }
+  .project-order-table .danger-text {
+    grid-area: 2/3;
+  }
+  .row-actions:not(:has(.featured-action)):has(:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .manage-project-links {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .manage-project-links .project-pill {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
 }
 </style>

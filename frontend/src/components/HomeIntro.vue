@@ -315,6 +315,9 @@ onBeforeUnmount(() => {
               {{ introduction.title }}<br />
               <span>{{ introduction.highlight }}</span>
             </h1>
+            <div v-if="site.settings && !siteUnavailable" class="intro-letter-row">
+              <slot :profileReady="profileReady" />
+            </div>
             <p class="intro-description" aria-live="polite">
               {{ introduction.description }}
             </p>
@@ -648,6 +651,17 @@ onBeforeUnmount(() => {
 }
 .intro-copy h1 > span {
   color: var(--accent);
+}
+.intro-copy h1:has(+ .intro-letter-row) {
+  margin-bottom: 0;
+}
+.intro-letter-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+.intro-letter-row :slotted(.intro-letter:enabled) {
+  pointer-events: auto;
 }
 .intro-description {
   color: var(--muted);

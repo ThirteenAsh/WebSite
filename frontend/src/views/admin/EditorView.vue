@@ -242,7 +242,7 @@ onBeforeRouteUpdate((to, from) => {
     ><AdminBackLink :to="listPath" :label="listLabel" />
   </div>
   <template v-else
-    ><div class="editor-heading">
+    ><div class="editor-heading content-editor-heading">
       <div>
         <AdminBackLink :to="listPath" :label="listLabel" />
         <h1>
@@ -264,7 +264,7 @@ onBeforeRouteUpdate((to, from) => {
                 ? "修改已保存"
                 : "新内容尚未保存"
           }}
-          · Ctrl / ⌘ + S 保存</span
+          <span class="save-shortcut"> · Ctrl / ⌘ + S 保存</span></span
         >
       </div>
       <div class="editor-save-actions">
@@ -300,7 +300,8 @@ onBeforeRouteUpdate((to, from) => {
         <section class="admin-panel editor-basics">
           <div class="form-row">
             <label
-              >内容标记 <textarea
+              >内容标记
+              <textarea
                 v-model="content.label"
                 rows="3"
                 maxlength="2000"

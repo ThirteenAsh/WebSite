@@ -17,3 +17,6 @@ var UploadGroupsSchema string
 
 //go:embed 005_upload_rotation.sql
 var UploadRotationSchema string
+
+//go:embed 006_analytics.sql
+var AnalyticsSchema string

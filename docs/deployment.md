@@ -4,9 +4,9 @@
 
 ## 访问地址
 
-- 网站：https://thirteenash.bytecraft.com.cn
-- 后台：https://thirteenash.bytecraft.com.cn/admin/login
-- 健康检查：https://thirteenash.bytecraft.com.cn/api/health
+- 网站：https://bytecraft.com.cn
+- 后台：https://bytecraft.com.cn/admin/login
+- 健康检查：https://bytecraft.com.cn/api/health
 
 域名 A 记录已指向 `8.137.151.20`，HTTP 自动跳转 HTTPS。
 后台保留部署前本地数据库中的 `admin` 账号及密码，登录会话不迁移。

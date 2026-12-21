@@ -383,6 +383,39 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("去重窗口或新访客计数%d", count)
 		}
 	})
+	t.Run("工作台按访问去重并区分曝光和浏览", func(t *testing.T) {
+		request(visitor, "GET", "/api/admin/traffic", nil, 401, "")
+		request(admin, "GET", "/api/admin/tasks", nil, 200, csrf)
+		v := randomToken()[:32]
+		for range 2 {
+			request(visitor, "POST", "/api/traffic", map[string]any{"visit": v, "page": "article", "id": contentID}, 200, "")
+		}
+		likePath := fmt.Sprintf("/api/contents/%d/like", contentID)
+		request(visitor, "PUT", likePath, map[string]bool{"liked": false}, 200, "")
+		request(visitor, "PUT", likePath, map[string]bool{"liked": true}, 200, "")
+		request(visitor, "POST", "/api/traffic", map[string]any{"visit": v, "depth": 100, "seconds": 2, "liked": true}, 200, "")
+		request(visitor, "POST", "/api/traffic", map[string]any{"visit": v, "depth": 25}, 200, "")
+		request(visitor, "POST", "/api/traffic", map[string]any{"visit": randomToken()[:32], "page": "home"}, 200, "")
+		var project int64
+		if err := db.QueryRow("SELECT id FROM contents WHERE kind='project' AND status='published' LIMIT 1").Scan(&project); err != nil {
+			t.Fatal(err)
+		}
+		key := randomToken()[:32]
+		request(visitor, "POST", "/api/traffic", map[string]any{"visit": key, "page": "card", "id": project}, 200, "")
+		request(visitor, "POST", "/api/traffic", map[string]any{"visit": key, "github": true, "downloads": 2}, 200, "")
+		for _, days := range []string{"1", "7", "90"} {
+			raw := request(admin, "GET", "/api/admin/traffic?days="+days, nil, 200, csrf)
+			var stats struct {
+				PV, UV, Active int
+				Ranks          []ranking
+				Trend          []point
+			}
+			if err := json.Unmarshal(raw, &stats); err != nil || stats.PV != 2 || stats.UV != 1 || stats.Active != 1 || len(stats.Ranks) != 2 ||
+				stats.Ranks[0].Depth[3] != 1 || stats.Ranks[0].Liked != 1 || stats.Ranks[1].Downloads != 2 || stats.Ranks[1].Github != 1 || stats.Trend[len(stats.Trend)-1].PV != 2 {
+				t.Fatal(string(raw))
+			}
+		}
+	})
 	var uploaded model.Upload
 	uploadFile := func(t *testing.T, name string, data []byte, fields map[string]string, want int) []byte {
 		t.Helper()
@@ -435,8 +468,17 @@ func TestIntegration(t *testing.T) {
 		if got := request(visitor, "GET", uploaded.URL, nil, 200, ""); !bytes.Equal(got, saved) {
 			t.Fatal("图片访问接口应返回 WebP 成品")
 		}
+		assertUnused := func(want bool) {
+			t.Helper()
+			report := request(admin, "GET", "/api/admin/tasks", nil, 200, csrf)
+			if strings.Contains(string(report), uploaded.Filename) != want {
+				t.Fatalf("未引用图片筛选有误: %s", report)
+			}
+		}
+		assertUnused(true)
 		c := model.Content{Kind: "moment", Body: "短动态中文记录", Images: []string{uploaded.URL}, TechStack: []string{}, Status: "published"}
 		raw = request(admin, "POST", "/api/admin/contents", c, 201, csrf)
+		assertUnused(false)
 		var created map[string]int64
 		_ = json.Unmarshal(raw, &created)
 		request(admin, "DELETE", fmt.Sprintf("/api/admin/uploads/%d", uploaded.ID), nil, 409, csrf)

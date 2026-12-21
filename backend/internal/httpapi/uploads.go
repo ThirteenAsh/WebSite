@@ -35,7 +35,7 @@ var uploadKeyPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 const uploadColumns = "u.id,u.filename,u.original_name,u.mime_type,u.size_bytes,u.width,u.height,u.created_at,u.content_id,u.revision"
 
 // 旧图和跨内容复用的图片也按实际引用出现在对应分类中。
-const uploadReference = `(LOCATE(CONCAT('/uploads/',u.filename),c.body)>0 OR LOCATE(CONCAT('/uploads/',u.filename),c.cover_url)>0 OR LOCATE(u.filename,CAST(c.images AS CHAR))>0)`
+const uploadReference = `(LOCATE(u.filename,c.body)>0 OR LOCATE(u.filename,c.cover_url)>0 OR LOCATE(u.filename,CAST(c.images AS CHAR))>0 OR LOCATE(u.filename,c.summary)>0 OR LOCATE(u.filename,CONCAT(c.repo_url,c.docs_url,c.demo_url,c.release_url,IFNULL(CAST(c.repo_overrides AS CHAR),'')))>0)`
 
 func scanUpload(row interface{ Scan(...any) error }) (model.Upload, error) {
 	var u model.Upload

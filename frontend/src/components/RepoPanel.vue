@@ -8,6 +8,7 @@ import {
 } from "../lib/types";
 import Icon from "./Icon.vue";
 const props = defineProps<{ content: Content }>();
+const emit = defineEmits<{ action: [type: "github" | "demo" | "downloads"] }>();
 const repo = computed(() => repoDisplay(props.content));
 const languages = computed(() => splitLineTags(repo.value.language));
 </script>
@@ -34,6 +35,8 @@ const languages = computed(() => splitLineTags(repo.value.language));
       <a
         v-if="repo.url"
         :href="repo.url"
+        @click="emit('action', 'github')"
+        @auxclick.middle="emit('action', 'github')"
         target="_blank"
         rel="noopener noreferrer"
         class="btn primary"
@@ -46,6 +49,8 @@ const languages = computed(() => splitLineTags(repo.value.language));
       <a
         v-if="content.demo_url"
         :href="content.demo_url"
+        @click="emit('action', 'demo')"
+        @auxclick.middle="emit('action', 'demo')"
         target="_blank"
         rel="noopener noreferrer"
         class="btn secondary"
@@ -62,6 +67,8 @@ const languages = computed(() => splitLineTags(repo.value.language));
       <a
         v-if="content.release_url"
         :href="content.release_url"
+        @click="emit('action', 'downloads')"
+        @auxclick.middle="emit('action', 'downloads')"
         target="_blank"
         rel="noopener noreferrer"
         class="btn secondary"

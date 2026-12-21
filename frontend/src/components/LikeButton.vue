@@ -4,6 +4,7 @@ import { api, ensureVisitor, notify, errorMessage } from "../lib/api";
 import type { Content } from "../lib/types";
 import Icon from "./Icon.vue";
 const props = defineProps<{ content: Content }>();
+const emit = defineEmits<{ liked: [] }>();
 const liked = ref(props.content.liked),
   count = ref(props.content.like_count),
   busy = ref(false);
@@ -24,6 +25,7 @@ async function toggle() {
       { method: "PUT", body: JSON.stringify({ liked: !liked.value }) },
     );
     liked.value = data.liked;
+    if (data.liked) emit("liked");
     count.value = data.like_count;
   } catch (e) {
     notify(errorMessage(e), "error");

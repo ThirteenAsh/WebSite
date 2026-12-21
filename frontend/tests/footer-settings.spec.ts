@@ -68,7 +68,8 @@ test("个人简介卡片显示后台保存的 Markdown，兼容旧设置和手�
   page,
 }) => {
   const state = await fixture(page);
-  const trigger = page.getByRole("button", { name: "单击打开简介" });
+  const trigger = page.locator(".about-heading .letter-trigger");
+  const heroTrigger = page.locator(".intro-copy .letter-trigger");
   const dialog = page.getByRole("dialog");
   await page.goto("/");
   await trigger.scrollIntoViewIfNeeded();
@@ -96,13 +97,25 @@ test("个人简介卡片显示后台保存的 Markdown，兼容旧设置和手�
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    await trigger.click();
+    await expect(heroTrigger).toBeDisabled();
+    await page.evaluate(() => {
+      const scene = document.querySelector<HTMLElement>(".home-intro")!;
+      const stage = document.querySelector<HTMLElement>(".intro-stage")!;
+      window.scrollTo({
+        top: (scene.offsetHeight - stage.offsetHeight) * 0.9,
+        behavior: "instant",
+      });
+    });
+    await expect(heroTrigger).toBeEnabled();
+    await expect(heroTrigger).toBeInViewport({ ratio: 1 });
+    await heroTrigger.click();
     await expect(dialog).toHaveAccessibleName("色彩绚丽的邀请函");
     await expect(dialog.locator("strong")).toHaveText("旅行者");
     await expect(dialog.locator("script")).toHaveCount(0);
     await expect(dialog.locator("article")).toBeInViewport({ ratio: 1 });
     await page.getByRole("button", { name: "关闭个人简介" }).click();
     await expect(dialog).toBeHidden();
+    await expect(heroTrigger).toBeFocused();
   }
   expect(state.errors).toEqual([]);
 });

@@ -45,6 +45,8 @@ func (a *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 var githubUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
 
 func (a *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
+	a.uploadMu.Lock()
+	defer a.uploadMu.Unlock()
 	// 缺省字段保留现值，兼容尚未带上页脚字段的旧客户端。
 	s, e := a.settings(r.Context())
 	if e != nil {

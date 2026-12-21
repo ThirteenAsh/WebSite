@@ -9,11 +9,20 @@ import {
 } from "vue";
 import { useRoute } from "vue-router";
 import { site } from "../lib/api";
+import { measurePage } from "../lib/traffic";
 import Icon from "../components/Icon.vue";
 const route = useRoute(),
   menu = ref(false),
   dark = ref(false);
 const navigation = ref<HTMLElement>();
+watch(
+  () => route.path,
+  (path, _, cleanup) => {
+    if (/^\/(projects|articles|moments|search)?$/.test(path))
+      cleanup(measurePage(path.slice(1) || "home").stop);
+  },
+  { immediate: true },
+);
 const mobileNavigation = ref<HTMLElement>();
 const menuButton = ref<HTMLButtonElement>();
 function closeMenuOutside(event: PointerEvent) {

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { nextTick, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, session, errorMessage } from "../lib/api";
 import { showError } from "../lib/dialogs";
@@ -15,21 +14,6 @@ const nav = [
   { path: "/admin/media", label: "图片库", icon: "image" },
   { path: "/admin/settings", label: "站点设置", icon: "settings" },
 ];
-async function revealSelectedNav() {
-  await nextTick();
-  const selected = document.querySelector<HTMLElement>(
-    ".admin-shell--moments .admin-sidebar nav a.selected",
-  );
-  if (selected && window.innerWidth <= 900) {
-    const navigation = selected.parentElement!;
-    navigation.scrollLeft =
-      selected.offsetLeft -
-      navigation.offsetLeft -
-      (navigation.clientWidth - selected.offsetWidth) / 2;
-  }
-}
-onMounted(revealSelectedNav);
-watch(() => route.path, revealSelectedNav);
 async function logout() {
   try {
     await api("/admin/logout", { method: "POST" });
@@ -44,7 +28,6 @@ async function logout() {
   <div
     class="admin-shell"
     :class="{
-      'admin-shell--moments': route.meta.section === 'moments',
       'admin-shell--moment-editor': route.meta.momentEditor,
     }"
   >
@@ -69,10 +52,14 @@ async function logout() {
         >
       </nav>
       <div class="sidebar-bottom">
-        <RouterLink to="/" target="_blank"
-          ><Icon name="arrow" :size="17" />打开个人空间</RouterLink
-        ><button @click="logout">
-          <Icon name="logout" :size="17" />退出登录</button
+        <RouterLink
+          to="/"
+          target="_blank"
+          title="打开个人空间"
+          aria-label="打开个人空间"
+          ><Icon name="arrow" :size="17" /><span>打开个人空间</span></RouterLink
+        ><button @click="logout" title="退出登录" aria-label="退出登录">
+          <Icon name="logout" :size="17" /><span>退出登录</span></button
         ><span class="sidebar-user"
           ><i class="status-dot" />{{ session.username }}</span
         >
@@ -90,47 +77,75 @@ async function logout() {
   </div>
 </template>
 <style scoped>
-@media (max-width: 900px) {
-  .admin-shell--moments {
+@media (max-width: 1099px) {
+  .admin-shell {
     min-width: 0;
     display: block;
   }
-  .admin-shell--moments .admin-sidebar {
+  .admin-sidebar {
     position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     width: 100%;
-    padding: 16px 20px;
+    gap: 12px;
+    padding: 14px clamp(12px, 4vw, 28px) 16px;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
-    gap: 16px;
+    border-bottom: 1px solid var(--line-dark);
   }
-  .admin-shell--moments .sidebar-caption,
-  .admin-shell--moments .sidebar-bottom {
+  .sidebar-caption,
+  .sidebar-user,
+  .sidebar-bottom :is(a, button) span {
     display: none;
   }
-  .admin-shell--moments .admin-sidebar nav {
+  .sidebar-bottom {
+    grid-area: 1/2;
     display: flex;
-    gap: 7px;
-    overflow-x: auto;
-    padding-bottom: 5px;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    gap: 6px;
   }
-  .admin-shell--moments .admin-sidebar nav a {
-    flex-shrink: 0;
-    padding: 8px 10px;
+  .sidebar-bottom > :is(a, button) {
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    background: var(--paper);
+    border: 1px solid var(--line-dark);
+    border-radius: 9px;
+    color: var(--ink);
   }
-  .admin-shell--moments .admin-workspace {
-    min-width: 0;
+  .admin-sidebar nav {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .admin-sidebar nav a {
+    gap: 6px;
+    justify-content: center;
+    padding: 9px 0;
+    min-height: 42px;
+  }
+  .admin-workspace {
     width: 100%;
     margin: 0;
+    min-width: 0;
   }
-  .admin-shell--moments .admin-main {
-    padding: 25px 20px;
+  .admin-main {
+    padding: 22px clamp(12px, 4vw, 28px) max(36px, env(safe-area-inset-bottom));
   }
-  .admin-shell--moments :deep(.admin-page-heading) {
-    align-items: flex-start;
-    flex-direction: column;
+}
+@media (max-width: 700px) {
+  .admin-sidebar nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .admin-shell--moments :deep(.admin-filters) {
-    flex-wrap: wrap;
+  .admin-sidebar nav a {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .admin-sidebar nav svg {
+    width: 17px;
   }
 }
 @media (max-width: 760px) {

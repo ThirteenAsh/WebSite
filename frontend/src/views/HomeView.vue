@@ -6,8 +6,10 @@ import Icon from "../components/Icon.vue";
 import ContentCard from "../components/ContentCard.vue";
 import HomeIntro from "../components/HomeIntro.vue";
 import ProfileLetter from "../components/ProfileLetter.vue";
+import ProfileLetterTrigger from "../components/ProfileLetterTrigger.vue";
 import InfiniteLoader from "../components/InfiniteLoader.vue";
 import { useInfiniteFeed } from "../lib/infiniteFeed";
+const letter = ref<InstanceType<typeof ProfileLetter>>();
 const {
   items: writings,
   error: writingError,
@@ -41,7 +43,14 @@ async function retryHome() {
 onMounted(load);
 </script>
 <template>
-  <HomeIntro @retry="retryHome" />
+  <ProfileLetter v-if="site.settings" ref="letter" :settings="site.settings" />
+  <HomeIntro @retry="retryHome" v-slot="{ profileReady }">
+    <ProfileLetterTrigger
+      class="intro-letter"
+      :disabled="!profileReady"
+      @click="letter?.open()"
+    />
+  </HomeIntro>
   <section class="about-section" aria-labelledby="about-title">
     <div class="about-divider">
       <div class="about-avatar">
@@ -60,7 +69,7 @@ onMounted(load);
           你好，我是 {{ site.settings?.name || "ThirteenAsh"
           }}<span class="heading-dot">.</span>
         </h2>
-        <ProfileLetter v-if="site.settings" :settings="site.settings" />
+        <ProfileLetterTrigger v-if="site.settings" @click="letter?.open()" />
       </div>
       <p v-if="site.settings?.about" class="about-description">
         {{ site.settings.about }}

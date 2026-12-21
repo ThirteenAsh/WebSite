@@ -1823,42 +1823,6 @@ hr {
 .pink {
   background: #f4c3c3;
 }
-.dashboard-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(260px, 1fr);
-  gap: 23px;
-}
-.recent-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 15px 0;
-  border-top: 1px solid var(--line);
-}
-.recent-icon {
-  width: 33px;
-  height: 33px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--muted);
-}
-.recent-row > div {
-  flex: 1;
-  min-width: 0;
-}
-.recent-row strong {
-  display: block;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.recent-row small {
-  font-size: 10px;
-  color: var(--muted);
-}
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -1879,43 +1843,6 @@ hr {
   background: #f7edce;
   color: #86703a;
   border-color: #d9c897;
-}
-.sync-panel {
-  padding: 26px;
-}
-.large-icon {
-  display: grid;
-  place-items: center;
-  width: 51px;
-  height: 51px;
-  border: 1px solid var(--ink);
-  border-radius: 13px;
-  background: var(--green);
-  color: #29221d;
-  transform: rotate(5deg);
-  margin-bottom: 25px;
-}
-.sync-panel h2 {
-  font-size: 21px;
-  margin-bottom: 14px;
-}
-.sync-panel > p {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.9;
-}
-.sync-last {
-  border-top: 1px dashed var(--line-dark);
-  padding-top: 20px;
-  margin: 24px 0;
-  display: grid;
-  gap: 3px;
-  font-size: 12px;
-}
-.sync-last > span,
-.sync-last small {
-  color: var(--muted);
-  font-size: 11px;
 }
 .content-table-panel {
   padding: 0;
@@ -2921,11 +2848,6 @@ label > .paper-select {
   background: var(--yellow);
   box-shadow: 2px 2px 0 var(--ink);
   font-weight: 700;
-}
-.dashboard-recent {
-  display: grid;
-  align-content: start;
-  gap: 23px;
 }
 .repo-card-editor {
   margin-bottom: 22px;
@@ -4058,5 +3980,301 @@ input[type="checkbox"]:disabled {
   }
   :is(.admin-shell, .login-page) :is(button, a, .btn, .repo-choice) {
     transform: none !important;
+  }
+}
+
+/* 窄屏后台共用表单与图片库 */
+@media (max-width: 1099px) {
+  .admin-page-heading,
+  .editor-heading,
+  .editor-save-actions,
+  .panel-heading,
+  .editor-toolbar,
+  .repo-choice-bottom,
+  .github-import-bar {
+    flex-wrap: wrap;
+  }
+  .admin-shell .editor-layout,
+  .admin-shell .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .editor-aside,
+  .settings-layout > aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .project-editor-settings {
+    grid-column: 1/-1;
+  }
+  .editor-basics .form-row > :only-child {
+    grid-column: 1/-1;
+  }
+  .editor-aside,
+  .settings-layout > *,
+  .settings-panel > *,
+  .editor-basics > *,
+  .repo-card-field,
+  .panel-heading > div {
+    min-width: 0;
+  }
+  .media-grid:not(.media-picker-grid) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .github-panel .inline-actions {
+    min-width: 0;
+  }
+  .github-import-bar {
+    gap: 10px;
+    padding-block: 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .sync-result,
+  .repo-choice,
+  .media-group-dialog {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 760px) {
+  .admin-page-heading {
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .admin-page-heading h1 {
+    font-size: 25px;
+    margin-block: 4px;
+  }
+  .admin-shell .btn {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .admin-shell
+    .admin-panel:not(.content-table-panel, .media-card, .markdown-editor) {
+    padding: 16px;
+  }
+  .admin-shell .panel-heading {
+    margin-bottom: 14px;
+    gap: 8px;
+  }
+  .admin-shell .editor-aside,
+  .editor-split,
+  .repo-grid,
+  .settings-layout > aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-shell .editor-aside,
+  .settings-layout > div,
+  .settings-layout > aside {
+    gap: 16px;
+  }
+  .content-editor-heading {
+    display: contents;
+  }
+  .content-editor-heading .editor-save-actions {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    gap: 7px;
+    padding: 10px 0;
+    background: var(--bg);
+    margin-bottom: 6px;
+  }
+  .content-editor-heading .editor-save-actions .btn {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    gap: 4px;
+    min-height: 44px;
+  }
+  .save-shortcut,
+  .editor-toolbar > span {
+    display: none;
+  }
+  .editor-toolbar,
+  .markdown-editor--article .editor-toolbar {
+    padding: 0;
+    gap: 0;
+  }
+  .editor-format-actions {
+    width: 100%;
+    padding: 4px;
+    gap: 0;
+    justify-content: space-evenly;
+  }
+  .editor-format-actions button {
+    width: min(13%, 48px);
+    height: 40px;
+  }
+  .editor-write-tabs {
+    width: 100%;
+    margin: 0;
+  }
+  .editor-write-tabs button {
+    flex: 1;
+  }
+  .editor-source {
+    border-right: 0;
+  }
+  .editor-source > textarea,
+  .markdown-editor--article .editor-source > textarea {
+    min-height: clamp(260px, 45svh, 480px);
+    padding: 12px;
+  }
+  .editor-split,
+  .markdown-editor--article .editor-single {
+    min-height: 0;
+  }
+  .editor-preview {
+    border-top: 1px solid var(--line);
+  }
+  .preview-body,
+  .markdown-editor--article .preview-body {
+    padding: 14px;
+    overflow-wrap: anywhere;
+  }
+  .editor-gallery .icon-btn,
+  .image-field-preview > .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .admin-shell
+    :is(label, .input-icon, .editor-source)
+    :is(input:not([type="checkbox"], [type="file"]), textarea) {
+    font-size: 16px;
+    min-width: 0;
+  }
+  .admin-shell .title-input {
+    font-size: 17px !important;
+  }
+  .repo-card-editor .repo-panel {
+    padding: 14px;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .repo-card-editor .project-links {
+    min-width: 0;
+    flex-flow: row wrap;
+    gap: 8px;
+  }
+  .repo-choice {
+    padding: 15px;
+  }
+  .repo-choice > p {
+    min-height: 0;
+  }
+  .repo-choice-bottom {
+    gap: 6px;
+  }
+  .info-strip {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  .info-strip > button.btn {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .github-panel .inline-actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .github-panel .inline-actions .input-icon {
+    flex: 1;
+    width: auto;
+  }
+  .media-grid:not(.media-picker-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .media-library-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .media-library-filters > label:first-child {
+    grid-column: 1/-1;
+  }
+  .media-actions .text-link {
+    font-size: 12px;
+    min-height: 36px;
+  }
+  .admin-shell .media-actions .rotate-action {
+    width: 36px;
+    height: 36px;
+  }
+  .media-group-dialog fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .media-group-dialog .panel-heading {
+    flex-wrap: nowrap;
+  }
+  .media-dialog-scroll {
+    scrollbar-gutter: auto;
+  }
+  .media-library .pagination {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 560px) {
+  .form-row,
+  .repo-card-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .route-page > .admin-page-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .route-page > .admin-page-heading > div:first-child {
+    display: contents;
+  }
+  .route-page > .admin-page-heading > .btn {
+    grid-area: 1/2/3/3;
+  }
+  .route-page > .admin-page-heading h1 {
+    margin: 0;
+  }
+  .route-page > .admin-page-heading .eyebrow {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+  .route-page > .admin-page-heading p:last-child {
+    grid-column: 1/-1;
+  }
+  .media-grid:not(.media-picker-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .media-grid:not(.media-picker-grid) .media-card-preview {
+    aspect-ratio: 1.9;
+  }
+  .media-actions {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .media-dialog .media-dialog-tabs {
+    gap: 3px;
+    padding-inline: 8px;
+  }
+  .media-dialog-tabs button {
+    padding-inline: 8px;
+  }
+  .media-upload-destination {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .media-upload-destination p {
+    grid-column: 1;
+  }
+}
+@media (max-height: 520px) {
+  .media-dialog[open] {
+    display: block;
+    overflow: auto;
+  }
+  .media-dialog-scroll {
+    overflow: visible;
+  }
+  .content-editor-heading .editor-save-actions {
+    position: static;
   }
 }

@@ -93,7 +93,7 @@ func Migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	return nil
+	return executeSchema(db, migrations.AnalyticsSchema)
 }
 
 func executeSchema(db *sql.DB, schema string) error {

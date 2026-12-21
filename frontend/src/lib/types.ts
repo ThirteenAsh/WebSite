@@ -108,15 +108,6 @@ export interface SyncResult {
   errors: string[];
   trigger: string;
 }
-export interface Dashboard {
-  total: number;
-  published: number;
-  drafts: number;
-  projects: number;
-  views: number;
-  likes: number;
-  github_sync: string;
-}
 export const contentPath = (c: Pick<Content, "kind" | "id">) =>
   `/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "articles"}/${c.id}`;
 export const adminContentPath = (c: Pick<Content, "kind" | "id">) =>

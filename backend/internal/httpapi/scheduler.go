@@ -38,6 +38,9 @@ func syncDue(now time.Time, previous syncResult, hour int, loc *time.Location) b
 
 // 启动时和每分钟检查一次；已完成的当天任务不会因服务重启重复执行。
 func (a *Server) runScheduled(ctx context.Context, now time.Time) (bool, error) {
+	if _, err := a.db.ExecContext(ctx, "DELETE FROM traffic WHERE started<UTC_TIMESTAMP(6)-INTERVAL 91 DAY LIMIT 5000"); err != nil {
+		return false, err
+	}
 	if _, err := a.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<UTC_TIMESTAMP(6)"); err != nil {
 		return false, err
 	}

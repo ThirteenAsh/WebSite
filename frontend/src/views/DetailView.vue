@@ -13,6 +13,7 @@ import MarkdownBody from "../components/MarkdownBody.vue";
 import Gallery from "../components/Gallery.vue";
 import LikeButton from "../components/LikeButton.vue";
 import RepoPanel from "../components/RepoPanel.vue";
+import { measurePage } from "../lib/traffic";
 import MomentCard from "../components/MomentCard.vue";
 const route = useRoute(),
   router = useRouter(),
@@ -22,6 +23,17 @@ const route = useRoute(),
   missing = ref(false);
 const isProject = computed(() => content.value?.kind === "project");
 const labels = computed(() => splitLineTags(content.value?.label));
+const readingBody = ref<HTMLElement>();
+let visit: ReturnType<typeof measurePage> | undefined;
+watch(
+  [content, loading],
+  ([item, busy], _, cleanup) => {
+    if (!item || busy) return;
+    visit = measurePage(item.kind, item.id, readingBody.value);
+    cleanup(visit.stop);
+  },
+  { flush: "post" },
+);
 let request = 0;
 async function load() {
   const id = ++request;
@@ -112,14 +124,19 @@ async function share() {
           class="badge content-tag"
           :class="`tag-tone-${i % 5}`"
           >{{ label }}</span
-        > ThirteenAsh <time>{{ formatDate(content.published_at) }}</time
+        >
+        ThirteenAsh <time>{{ formatDate(content.published_at) }}</time
         ><span
           ><Icon name="eye" :size="16" />{{ content.view_count }} 次浏览</span
         >
       </div>
       <p v-if="content.summary" class="detail-summary">{{ content.summary }}</p>
     </header>
-    <RepoPanel v-if="isProject" :content="content" />
+    <RepoPanel
+      v-if="isProject"
+      :content="content"
+      @action="visit?.act($event)"
+    />
     <img
       v-if="content.cover_url"
       class="detail-cover"
@@ -127,21 +144,23 @@ async function share() {
       :alt="content.title"
     />
     <div class="detail-body" :class="{ 'paper-card': isProject }">
-      <MarkdownBody
-        :source="content.body"
-        :preview-images="content.kind === 'article'"
-      />
-      <p v-if="!content.body && !content.images.length" class="muted">
-        更多内容，慢慢补上。
-      </p>
-      <Gallery :images="content.images" />
+      <div ref="readingBody">
+        <MarkdownBody
+          :source="content.body"
+          :preview-images="content.kind === 'article'"
+        />
+        <p v-if="!content.body && !content.images.length" class="muted">
+          更多内容，慢慢补上。
+        </p>
+        <Gallery :images="content.images" />
+      </div>
       <div v-if="content.tech_stack.length" class="tech-tags detail-tech">
         <span v-for="tag in content.tech_stack" :key="tag">{{ tag }}</span>
       </div>
       <div class="detail-end">
         <span>谢谢你读到这里。</span>
         <div>
-          <LikeButton :content="content" /><button
+          <LikeButton :content="content" @liked="visit?.act('liked')" /><button
             class="text-link"
             @click="share"
           >
