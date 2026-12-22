@@ -70,6 +70,32 @@ async function fixture(page: Page, articleBody = "文章里的几张配图。") 
   return { images, errors };
 }
 
+test.describe("触控焦点", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("触控打开图片保留弹窗焦点，切回键盘导航后显示焦点环", async ({
+    page,
+  }) => {
+    await fixture(page);
+    await page.goto("/articles/42");
+    const trigger = page.getByRole("button", {
+      name: "查看第 1 张图片",
+      exact: true,
+    });
+    await trigger.tap();
+    const close = page.getByRole("button", { name: "关闭图片", exact: true });
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "下一张图片" })).toHaveCSS(
+      "outline-style",
+      "solid",
+    );
+    await close.tap();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-style", "none");
+  });
+});
+
 test("文章正文图片可点击和键盘放大，带链接的图片保留链接", async ({ page }) => {
   await fixture(
     page,

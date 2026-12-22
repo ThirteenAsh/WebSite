@@ -179,3 +179,20 @@ export function blankContent(kind: Content["kind"] = "article"): Content {
     updated_at: "",
   };
 }
+export interface TimelineEntry {
+  period: string;
+  title: string;
+  body: string;
+  first: string;
+  second: string;
+}
+export interface TimelinePage {
+  titleFirst: string;
+  titleSecond: string;
+  scrollHint: string;
+  ribbonFirst: string;
+  ribbonSecond: string;
+  heading: string;
+  description: string;
+  entries: TimelineEntry[];
+}

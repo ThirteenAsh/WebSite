@@ -19,6 +19,8 @@ const router = createRouter({
   scrollBehavior(to, from, saved) {
     if (saved) return saved;
     if (to.fullPath === from.fullPath) return;
+    // 时间线按滚动位置切换开场，不能让上一页的平滑回顶触发它。
+    if (to.path === "/timeline") return { top: 0, behavior: "instant" };
     return { top: 0 };
   },
   routes: [
@@ -40,6 +42,11 @@ const router = createRouter({
           meta: { title: "文章" },
         },
         { path: "moments", component: MomentsView, meta: { title: "日常" } },
+        {
+          path: "timeline",
+          component: () => import("../views/TimelineView.vue"),
+          meta: { title: "时间线" },
+        },
         {
           path: "search",
           component: ListingView,
@@ -138,6 +145,11 @@ const router = createRouter({
           redirect: { path: "/admin/projects", query: { view: "github" } },
         },
         { path: "media", component: MediaView, meta: { title: "图片库" } },
+        {
+          path: "timeline",
+          component: () => import("../views/admin/TimelineEditor.vue"),
+          meta: { title: "时间线管理" },
+        },
         {
           path: "settings",
           component: SettingsView,

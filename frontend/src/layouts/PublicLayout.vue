@@ -43,6 +43,7 @@ const indicator = ref({
 const indicatorReady = ref(false);
 const activeSection = computed(() => {
   if (route.path === "/") return "/";
+  if (route.path === "/timeline") return "/timeline";
   if (/^\/projects(?:\/|$)/.test(route.path)) return "/projects";
   if (/^\/articles(?:\/|$)/.test(route.path)) return "/articles";
   if (/^\/moments(?:\/|$)/.test(route.path)) return "/moments";
@@ -146,6 +147,12 @@ watch(
           ><span class="nav-label">首页</span></RouterLink
         >
         <RouterLink
+          to="/timeline"
+          data-nav="/timeline"
+          :class="{ active: activeSection === '/timeline' }"
+          ><span class="nav-label">时间线</span></RouterLink
+        >
+        <RouterLink
           to="/projects"
           data-nav="/projects"
           :class="{ active: activeSection === '/projects' }"
@@ -199,6 +206,7 @@ watch(
           aria-label="手机导航"
         >
           <RouterLink to="/">首页</RouterLink
+          ><RouterLink to="/timeline">时间线</RouterLink
           ><RouterLink to="/projects">作品集</RouterLink
           ><RouterLink to="/articles">文章</RouterLink
           ><RouterLink to="/moments">日常</RouterLink>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 160">
+  <defs>
+    <linearGradient id="cream">
+      <stop stop-color="#e5dbbf"/><stop offset=".26" stop-color="#fffae6"/>
+      <stop offset=".76" stop-color="#fff9e9"/><stop offset="1" stop-color="#e7dec6"/>
+    </linearGradient>
+    <pattern id="rib" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M1 0v6" stroke="#a89270" stroke-width="1.5" opacity=".17"/>
+      <path d="M3 0v6" stroke="#fff" stroke-width="1.5" opacity=".56"/>
+    </pattern>
+    <clipPath id="shape">
+      <path d="M49 6Q49 3 53 3H114Q118 3 118 7V82C125 100 116 112 99 119L52 152C24 170-9 132 16 111L49 81Z"/>
+    </clipPath>
+    <g id="kitten" stroke="#402737" stroke-width="2.5" stroke-linejoin="round">
+      <path fill="#ffeada" d="M1 24Q-2 12 2 8L3 2 9 6H13L18 2 20 9Q22 14 21 24Z"/>
+      <path d="M6 12h.6m7 0h.6M9 16q2 2 4 0" fill="none" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g clip-path="url(#shape)">
+    <path fill="url(#cream)" d="M0 0h128v160H0z"/>
+    <path fill="url(#rib)" d="M46 0h74v82H46z"/>
+    <path fill="url(#rib)" transform="rotate(48 59 97)" d="M28 70h61v77H28z"/>
+    <path stroke="#2e9ee4" stroke-width="4" fill="none" d="M10 112Q46 110 54 154"/>
+    <path fill="#ff673c" d="M48 37h72v6H48z"/>
+    <path fill="#ffcf39" d="M48 43h72v6H48z"/>
+    <path fill="#71c457" d="M48 49h72v6H48z"/>
+    <path fill="#27a4e1" d="M48 55h72v6H48z"/>
+    <use href="#kitten" x="51" y="23"/>
+    <use href="#kitten" x="73" y="20"/>
+    <use href="#kitten" x="95" y="23"/>
+    <path fill="#7bc954" stroke="#402737" stroke-width="2" d="M81 26q-9-2-7-10 7-1 9 5 4-6 10-3-1 9-12 8Z"/>
+    <g transform="translate(44 106) rotate(48)" fill="#4c97da">
+      <ellipse cy="4" rx="7" ry="5"/>
+      <circle cx="-7" cy="-3" r="3" fill="#f67757"/>
+      <circle cy="-7" r="3" fill="#f9bc22"/>
+      <circle cx="7" cy="-3" r="3" fill="#79bc51"/>
+    </g>
+  </g>
+</svg>

@@ -64,15 +64,53 @@ async function fixture(page: Page) {
   return state;
 }
 
+test("从首页快捷入口进时间线，回顶不触发开场", async ({ page }) => {
+  await fixture(page);
+  await page.route("**/api/timeline", (route) =>
+    route.fulfill({ json: { entries: [], heading: "时间线" } }),
+  );
+  await page.goto("/");
+  const link = page.locator(".about-actions .timeline-link");
+  await link.evaluate((el) =>
+    el.scrollIntoView({ behavior: "instant", block: "center" }),
+  );
+  await expect(link).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    document.addEventListener("transitionrun", (event) => {
+      if (event.target instanceof Element && event.target.matches(".ribbon"))
+        document.body.dataset.autoplay = "true";
+    });
+  });
+  await link.click();
+  const toggle = page.locator(".intro .switch");
+  await expect(toggle).toBeVisible();
+  await page
+    .locator(".route-page")
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-autoplay",
+    "true",
+  );
+  await page.mouse.wheel(0, 120);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
 test("个人简介卡片显示后台保存的 Markdown，兼容旧设置和手机", async ({
   page,
 }) => {
   const state = await fixture(page);
-  const trigger = page.locator(".about-heading .letter-trigger");
+  const trigger = page.locator(".about-actions .letter-trigger");
   const heroTrigger = page.locator(".intro-copy .letter-trigger");
   const dialog = page.getByRole("dialog");
   await page.goto("/");
   await trigger.scrollIntoViewIfNeeded();
+  await expect(page.locator(".about-actions .timeline-link")).toHaveAttribute(
+    "href",
+    "/timeline",
+  );
   const heading = page.locator("#about-title");
   const headingX = () => heading.evaluate((el) => el.getBoundingClientRect().x);
   const initialX = await headingX();

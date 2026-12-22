@@ -152,6 +152,12 @@ a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
+/* 只隐藏触控产生的焦点环，保留输入框边框、校验提示和键盘焦点。 */
+:root[data-touch] :is(button, a, [role="button"], [tabindex], input[type="checkbox"]):focus,
+:root[data-touch] :is(.upload-label, .repo-choice):focus-within,
+:root[data-touch] .admin-back-link:focus .admin-back-icon {
+  outline: none !important;
+}
 ::selection {
   background: var(--yellow);
   color: #29221d;
@@ -1187,9 +1193,6 @@ hr {
   flex-shrink: 0;
   background: var(--accent);
   border-radius: 50%;
-}
-.about-link {
-  margin-top: 24px;
 }
 .site-footer {
   display: grid;
@@ -3113,7 +3116,8 @@ label > .paper-select {
   .mobile-nav a {
     flex: 1;
     text-align: center;
-    padding: 9px;
+    padding: 9px 0;
+    white-space: nowrap;
     font-size: 13px;
   }
   .mobile-nav a:hover {

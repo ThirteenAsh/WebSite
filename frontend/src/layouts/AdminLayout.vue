@@ -11,6 +11,7 @@ const nav = [
   { path: "/admin/projects", label: "作品管理", icon: "code" },
   { path: "/admin/contents", label: "文章管理", icon: "book" },
   { path: "/admin/moments", label: "日常管理", icon: "image" },
+  { path: "/admin/timeline", label: "时间线管理", icon: "pulse" },
   { path: "/admin/media", label: "图片库", icon: "image" },
   { path: "/admin/settings", label: "站点设置", icon: "settings" },
 ];
@@ -118,7 +119,7 @@ async function logout() {
   }
   .admin-sidebar nav {
     grid-column: 1/-1;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 6px;
   }
   .admin-sidebar nav a {
@@ -138,7 +139,7 @@ async function logout() {
 }
 @media (max-width: 700px) {
   .admin-sidebar nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .admin-sidebar nav a {
     font-size: 12px;
