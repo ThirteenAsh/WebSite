@@ -7,16 +7,13 @@ import type { TimelinePage } from "../lib/types";
 const timeline = ref<TimelinePage>();
 const entries = computed(() => timeline.value?.entries);
 const error = ref("");
-const pictures = computed(() => {
-  const fallback =
+const pictures = computed(() => [
+  ...new Set(
     entries.value
       ?.flatMap((entry) => [entry.first, entry.second])
-      .filter(Boolean) ?? [];
-  return [
-    timeline.value?.ribbonFirst || fallback[0] || "/avatar.jpg",
-    timeline.value?.ribbonSecond || fallback[1] || "/timeline/kite.svg",
-  ];
-});
+      .filter(Boolean),
+  ),
+]);
 async function load() {
   error.value = "";
   try {
@@ -30,6 +27,7 @@ onMounted(load);
 <template>
   <TimelineIntro
     :images="pictures"
+    :film-enabled="timeline?.filmEnabled"
     :title-first="timeline?.titleFirst"
     :title-second="timeline?.titleSecond"
     :scroll-hint="timeline?.scrollHint"

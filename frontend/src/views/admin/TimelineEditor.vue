@@ -11,8 +11,7 @@ const page = ref<TimelinePage>({
   titleFirst: "",
   titleSecond: "",
   scrollHint: "",
-  ribbonFirst: "",
-  ribbonSecond: "",
+  filmEnabled: false,
   heading: "",
   description: "",
   entries: [],
@@ -153,7 +152,7 @@ onBeforeRouteLeave(
           :class="{ chosen: !selected }"
           @click="selected = undefined"
         >
-          <Icon name="settings" :size="17" />开场文案与图片<Icon
+          <Icon name="settings" :size="17" />开场文案与效果<Icon
             name="right"
             :size="16"
           />
@@ -247,7 +246,7 @@ onBeforeRouteLeave(
         </div>
       </section>
       <section v-else class="admin-panel">
-        <header><strong>开场文案与图片</strong></header>
+        <header><strong>开场文案与效果</strong></header>
         <div class="pictures">
           <label
             >大标题第一行<input
@@ -291,12 +290,13 @@ onBeforeRouteLeave(
           <small>{{ page.scrollHint || "向下滚动" }} ↓</small>
         </div>
         <div>
-          <strong>彩带图片</strong>
-          <p class="muted">未指定的图片会沿用时间线记录中的对应图片。</p>
-        </div>
-        <div class="pictures">
-          <ImageField label="彩带图片一" v-model="page.ribbonFirst" />
-          <ImageField label="彩带图片二" v-model="page.ribbonSecond" />
+          <label class="film-toggle">
+            <input type="checkbox" role="switch" v-model="page.filmEnabled" />
+            电影胶卷效果
+          </label>
+          <p class="muted">
+            开启后，胶卷会随机展示时间线照片。关闭后显示原来的英文字带。
+          </p>
         </div>
       </section>
     </fieldset>
@@ -433,6 +433,42 @@ label {
   gap: 6px;
   font-weight: 600;
   min-width: 0;
+}
+.film-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.film-toggle input[type="checkbox"] {
+  appearance: none;
+  width: 42px;
+  height: 24px;
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  background: var(--chip);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 2px;
+  margin: 0;
+}
+.film-toggle input[type="checkbox"]:checked {
+  background: var(--yellow);
+}
+.film-toggle input[type="checkbox"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: var(--ink);
+  border-radius: 50%;
+  transform: none;
+  border: 0;
+  transition: transform 0.2s;
+}
+.film-toggle input[type="checkbox"]:checked::before {
+  transform: translateX(19px);
 }
 .pictures {
   display: grid;

@@ -13,14 +13,13 @@ import (
 const timelineSettingsID = 2
 
 type timelinePage struct {
-	TitleFirst   string          `json:"titleFirst"`
-	TitleSecond  string          `json:"titleSecond"`
-	ScrollHint   string          `json:"scrollHint"`
-	RibbonFirst  string          `json:"ribbonFirst"`
-	RibbonSecond string          `json:"ribbonSecond"`
-	Heading      string          `json:"heading"`
-	Description  string          `json:"description"`
-	Entries      []timelineEntry `json:"entries"`
+	TitleFirst  string          `json:"titleFirst"`
+	TitleSecond string          `json:"titleSecond"`
+	ScrollHint  string          `json:"scrollHint"`
+	FilmEnabled bool            `json:"filmEnabled"`
+	Heading     string          `json:"heading"`
+	Description string          `json:"description"`
+	Entries     []timelineEntry `json:"entries"`
 }
 
 type timelineEntry struct {
@@ -70,10 +69,6 @@ func (a *Server) saveTimeline(w http.ResponseWriter, r *http.Request) {
 	page.ScrollHint = strings.TrimSpace(page.ScrollHint)
 	if utf8.RuneCountInString(page.TitleFirst) > 24 || utf8.RuneCountInString(page.TitleSecond) > 24 || utf8.RuneCountInString(page.ScrollHint) > 16 {
 		fail(w, 400, "大标题每行最多 24 字，滚动提示最多 16 字")
-		return
-	}
-	if !validURL(page.RibbonFirst, true) || !validURL(page.RibbonSecond, true) {
-		fail(w, 400, "彩带图片地址无效")
 		return
 	}
 	if utf8.RuneCountInString(page.Heading) > 20 || utf8.RuneCountInString(page.Description) > 60 {

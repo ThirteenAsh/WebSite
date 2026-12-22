@@ -99,29 +99,13 @@ test("时间线编辑、排序及滚动开场", async ({ page }) => {
     titleFirst: "PIECES OF",
     titleSecond: "MY TIMELINE",
     scrollHint: "向下滚动",
-    ribbonFirst: "",
-    ribbonSecond: "",
+    filmEnabled: false,
     heading: "时间线",
     description: "开场",
     entries,
   };
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === "/api/admin/uploads/groups")
-      return route.fulfill({ json: [] });
-    if (path === "/api/admin/uploads")
-      return route.fulfill({
-        json: {
-          page: 1,
-          pages: 1,
-          total: 2,
-          items: ["night", "computer"].map((name, id) => ({
-            id: id + 1,
-            original_name: name,
-            url: "/timeline/" + name + ".svg",
-          })),
-        },
-      });
     if (path === "/api/admin/timeline") {
       expect(route.request().method()).toBe("PUT");
       timeline = route.request().postDataJSON();
@@ -148,10 +132,9 @@ test("时间线编辑、排序及滚动开场", async ({ page }) => {
   await page.getByLabel("大标题第一行").fill("DAYS OF");
   await page.getByLabel("大标题第二行").fill("OUR LIVES");
   await page.getByLabel("滚动提示").fill("继续浏览");
-  await page.getByRole("button", { name: "选择彩带图片一" }).click();
-  await page.getByRole("button", { name: "使用 night" }).click();
-  await page.getByRole("button", { name: "选择彩带图片二" }).click();
-  await page.getByRole("button", { name: "使用 computer" }).click();
+  const toggleFilm = page.getByRole("switch", { name: "电影胶卷效果" });
+  await expect(toggleFilm).not.toBeChecked();
+  await toggleFilm.check();
   await page.getByLabel("开场标题").fill("回忆");
   await page.getByLabel("开场说明").fill("我的故事");
   await page.locator(".record").last().click();
@@ -166,9 +149,9 @@ test("时间线编辑、排序及滚动开场", async ({ page }) => {
   await expect(page.locator(".desktop-nav a").nth(1)).toHaveText("时间线");
   await expect(intro.locator("h1 span")).toHaveText(["DAYS OF", "OUR LIVES"]);
   await expect(intro.locator(".hint")).toHaveText("继续浏览");
-  const images = intro.locator(".ribbon img:not(.spark)");
-  await expect(images.first()).toHaveAttribute("src", "/timeline/night.svg");
-  await expect(images.last()).toHaveAttribute("src", "/timeline/computer.svg");
+  await expect(
+    intro.locator('.film-frame img[src="/avatar.jpg"]').first(),
+  ).toBeAttached();
   await expect(intro.locator(".caption strong")).toHaveText("回忆");
   await expect(intro.locator(".caption p")).toHaveText("我的故事");
   await expect(intro).not.toHaveClass(/active/);
@@ -199,7 +182,7 @@ test("时间线编辑、排序及滚动开场", async ({ page }) => {
   const toggle = page.getByRole("button", { name: "切换时间线开场动画" });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect(intro.locator('img[src="/claude-color.svg"]')).toHaveCount(3);
+  await expect(intro.locator(".ribbon .film-frame")).toHaveCount(65);
   await intro
     .locator(".ribbon")
     .first()
@@ -242,4 +225,19 @@ test("时间线编辑、排序及滚动开场", async ({ page }) => {
   await expect
     .poll(async () => (await positions())[0]!)
     .toBeCloseTo(before[0]!, 0);
+  await page.goto("/admin/timeline");
+  await page.getByRole("button", { name: "开场文案" }).click();
+  await expect(toggleFilm).toBeChecked();
+  await toggleFilm.uncheck();
+  await page.getByRole("button", { name: "保存时间线" }).click();
+  await expect(page.getByText("时间线已保存")).toBeVisible();
+  await page.goto("/timeline");
+  await toggle.click();
+  await expect(intro.locator(".words")).toHaveCount(5);
+  await expect(intro.locator(".film-frame")).toHaveCount(0);
+  await expect(intro.locator(".words .spark")).toHaveCount(3);
+  await expect(intro.locator(".words img:not(.spark)").first()).toHaveAttribute(
+    "src",
+    "/avatar.jpg",
+  );
 });

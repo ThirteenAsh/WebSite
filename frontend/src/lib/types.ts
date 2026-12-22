@@ -190,8 +190,7 @@ export interface TimelinePage {
   titleFirst: string;
   titleSecond: string;
   scrollHint: string;
-  ribbonFirst: string;
-  ribbonSecond: string;
+  filmEnabled: boolean;
   heading: string;
   description: string;
   entries: TimelineEntry[];

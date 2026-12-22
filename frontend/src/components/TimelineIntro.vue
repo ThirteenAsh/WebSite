@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import "@fontsource/anton/latin-400.css";
 const props = defineProps<{
   images: string[];
+  filmEnabled?: boolean;
   heading?: string;
   description?: string;
   titleFirst?: string;
@@ -25,13 +26,32 @@ const sizeObserver = new ResizeObserver(() => {
   title.style.setProperty("--fit", String(scale));
 });
 const active = ref(false);
+const words = ["CHAPTERS", "ADVENTURES", "MEMORIES", "MOMENTS", "STORIES"];
 const bands = [
-  ["CHAPTERS", 6, 29, -1, 0],
-  ["ADVENTURES", 20, 24, 1, 16],
-  ["MEMORIES", 20, 4, -1, -14],
-  ["MOMENTS", 20, 24, 1, 24],
-  ["STORIES", 27, 4, -1, -5],
+  [6, 29, -1, 0],
+  [20, 24, 1, 16],
+  [20, 4, -1, -14],
+  [20, 24, 1, 24],
+  [27, 4, -1, -5],
 ] as const;
+// 每次进入页面洗牌一次。优先填充中间可见的画格，滚动和回退不换图。
+const frames = computed(() => {
+  const pool: string[] = [];
+  const rows = bands.map(() => Array<string>(13).fill(""));
+  for (const col of [6, 5, 7, 4, 8, 3, 9, 2, 10, 1, 11, 0, 12]) {
+    rows.forEach((row, i) => {
+      if (props.images.length && (col + i * 2) % 7 !== 0) {
+        const neighbor = row[col < 6 ? col + 1 : col - 1];
+        if (!pool.length) pool.push(...props.images);
+        let pick = Math.floor(Math.random() * pool.length);
+        if (pool[pick] === neighbor) pick = (pick + 1) % pool.length;
+        const [url] = pool.splice(pick, 1);
+        if (url && url !== neighbor) row[col] = url;
+      }
+    });
+  }
+  return rows;
+});
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let touchY = 0;
 function scroll() {
@@ -126,8 +146,8 @@ onBeforeUnmount(() => {
       <div class="strips" aria-hidden="true">
         <div
           class="strip"
-          v-for="([word, angle, mobile, direction, offset], i) in bands"
-          :key="word"
+          v-for="([angle, mobile, direction, offset], i) in bands"
+          :key="i"
           :style="{
             '--angle': angle + 'deg',
             '--mobile': mobile + 'deg',
@@ -137,16 +157,35 @@ onBeforeUnmount(() => {
             '--wait': (i === 0 ? 210 : 95 + i * 20) + 'ms',
           }"
         >
-          <div class="ribbon">
-            <span v-for="n in 2" :key="'before' + n">{{ word }}</span>
-            <img
-              v-if="i === 1 || i === 2"
-              :src="images[i - 1]"
-              decoding="async"
-              alt=""
-            />
-            <img v-else class="spark" src="/claude-color.svg" alt="" />
-            <span v-for="n in 2" :key="n">{{ word }}</span>
+          <div class="ribbon" :class="filmEnabled ? 'film' : 'words'">
+            <template v-if="!filmEnabled">
+              <span v-for="n in 2" :key="'before' + n">{{ words[i] }}</span>
+              <img
+                v-if="i === 1 || i === 2"
+                :src="
+                  images[i - 1] ||
+                  (i === 1 ? '/avatar.jpg' : '/timeline/kite.svg')
+                "
+                decoding="async"
+                alt=""
+              />
+              <img v-else class="spark" src="/claude-color.svg" alt="" />
+              <span v-for="n in 2" :key="n">{{ words[i] }}</span>
+            </template>
+            <template v-else>
+              <div class="film-frame" v-for="(url, n) in frames[i]" :key="n">
+                <img
+                  v-if="url"
+                  :key="url"
+                  :src="url"
+                  decoding="async"
+                  alt=""
+                  @error="($event.target as HTMLImageElement).hidden = true"
+                />
+                <span v-else class="leader">{{ 9 - ((i * 13 + n) % 9) }}</span>
+                <small>{{ String(i * 13 + n + 1).padStart(2, "0") }} ▸</small>
+              </div>
+            </template>
           </div>
         </div>
       </div>
@@ -323,14 +362,11 @@ i {
   will-change: transform;
   display: flex;
   align-items: center;
-  gap: 0.19em;
+  width: max-content;
   height: var(--height);
-  background: var(--ink);
-  color: var(--bg);
-  font:
-    400 calc(var(--height) * 0.95)/1 Anton,
-    Impact,
-    sans-serif;
+  background: #211d19;
+  box-shadow: 0 2px 8px #180e0944;
+  font-size: var(--height);
   transform: translate(
     calc(-50% + var(--offset) + var(--dir) * (50% + 60vmax)),
     -50%
@@ -341,14 +377,85 @@ i {
   transform: translate(calc(-50% + var(--offset)), -50%);
   transition: transform 1.22s cubic-bezier(0.12, 0.74, 0.17, 1) var(--wait);
 }
-.ribbon img {
+.words {
+  gap: 0.19em;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+  font:
+    400 calc(var(--height) * 0.95)/1 Anton,
+    Impact,
+    sans-serif;
+}
+.words img {
   width: 0.92em;
   height: 0.92em;
   object-fit: cover;
 }
-.ribbon .spark {
+.words .spark {
   width: 0.8em;
   height: 0.8em;
+}
+.film::before,
+.film::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 0.065em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 13'%3E%3Crect x='7' width='16' height='13' rx='2.5' fill='%23fff1d6'/%3E%3C/svg%3E")
+    repeat-x center / 0.15em 0.065em;
+}
+.film::before {
+  top: 0.028em;
+}
+.film::after {
+  bottom: 0.028em;
+}
+.film-frame {
+  position: relative;
+  width: 1.15em;
+  height: 0.72em;
+  margin-inline: 0.025em;
+  background: #473629;
+  border-radius: 0.018em;
+}
+.film-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  filter: sepia(0.14) contrast(1.04);
+}
+.film-frame small {
+  position: absolute;
+  left: 3%;
+  top: 100%;
+  color: #ffc077;
+  font: 700 0.044em/1.1 monospace;
+  letter-spacing: 0.08em;
+}
+.leader {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: inherit;
+  color: #302921;
+  font:
+    400 0.39em/1 Anton,
+    sans-serif;
+  background:
+    radial-gradient(
+      circle,
+      transparent 40%,
+      #fff6 40% 41%,
+      transparent 41% 45%,
+      #fff7 45% 46%,
+      transparent 46%
+    ),
+    linear-gradient(90deg, transparent 49.7%, #30292155 50%, transparent 50.3%),
+    linear-gradient(transparent 49.6%, #30292155 50%, transparent 50.4%),
+    conic-gradient(from 0deg, #ad9274 65deg, #e5d1ae 66deg);
 }
 @media (max-width: 700px) {
   .intro {

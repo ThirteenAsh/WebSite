@@ -193,19 +193,18 @@ func TestIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		var old timelinePage
-		if err := json.Unmarshal(request(visitor, "GET", "/api/timeline", nil, 200, ""), &old); err != nil || old.Heading != "时间线" || old.TitleFirst != "PIECES OF" || old.TitleSecond != "MY TIMELINE" || old.ScrollHint != "向下滚动" || !slices.Equal(old.Entries, entries) {
+		if err := json.Unmarshal(request(visitor, "GET", "/api/timeline", nil, 200, ""), &old); err != nil || old.FilmEnabled || old.Heading != "时间线" || old.TitleFirst != "PIECES OF" || old.TitleSecond != "MY TIMELINE" || old.ScrollHint != "向下滚动" || !slices.Equal(old.Entries, entries) {
 			t.Fatal("未兼容旧版时间线")
 		}
 		request(admin, "PUT", path, timelinePage{Entries: []timelineEntry{{Period: "时间", Title: "标题", First: "//example.com"}}}, 400, csrf)
 		request(admin, "PUT", path, timelinePage{Heading: strings.Repeat("字", 21), Entries: entries}, 400, csrf)
-		request(admin, "PUT", path, timelinePage{RibbonSecond: "//example.com", Entries: entries}, 400, csrf)
 		request(admin, "PUT", path, timelinePage{TitleFirst: strings.Repeat("字", 25), Entries: entries}, 400, csrf)
 		for _, want := range [][]timelineEntry{entries, {entries[1], entries[0]}, {}} {
-			page := timelinePage{TitleFirst: "OUR", TitleSecond: "STORIES", ScrollHint: "继续", RibbonFirst: "/timeline/night.svg", RibbonSecond: "/timeline/kite.svg", Heading: "回忆", Description: "我的故事", Entries: want}
+			page := timelinePage{TitleFirst: "OUR", TitleSecond: "STORIES", ScrollHint: "继续", FilmEnabled: len(want) > 0, Heading: "回忆", Description: "我的故事", Entries: want}
 			request(admin, "PUT", path, page, 200, csrf)
 			var got timelinePage
 			raw := request(visitor, "GET", "/api/timeline", nil, 200, "")
-			if err := json.Unmarshal(raw, &got); err != nil || got.TitleFirst != page.TitleFirst || got.TitleSecond != page.TitleSecond || got.ScrollHint != page.ScrollHint || got.RibbonFirst != page.RibbonFirst || got.RibbonSecond != page.RibbonSecond || got.Heading != page.Heading || got.Description != page.Description || got.Entries == nil || !slices.Equal(got.Entries, want) {
+			if err := json.Unmarshal(raw, &got); err != nil || got.TitleFirst != page.TitleFirst || got.TitleSecond != page.TitleSecond || got.ScrollHint != page.ScrollHint || got.FilmEnabled != page.FilmEnabled || got.Heading != page.Heading || got.Description != page.Description || got.Entries == nil || !slices.Equal(got.Entries, want) {
 				t.Fatalf("时间线读取错误: %s, %v", raw, err)
 			}
 		}
