@@ -180,6 +180,36 @@ func TestIntegration(t *testing.T) {
 		}
 		request(visitor, "POST", "/api/visitor", nil, 200, "")
 	})
+	t.Run("时间线保存顺序与清空", func(t *testing.T) {
+		const path = "/api/admin/timeline"
+		entries := []timelineEntry{
+			{Period: "2020", Title: "近况", Body: "第一行\n第二行", First: "/avatar.jpg", Second: "/timeline/hills.svg"},
+			{Period: "2006", Title: "过去"},
+		}
+		request(visitor, "PUT", path, entries, 401, "")
+		request(admin, "PUT", path, entries, 403, "")
+		legacy, _ := json.Marshal(entries)
+		if _, err := db.Exec("INSERT INTO settings(id,payload) VALUES(?,?)", timelineSettingsID, legacy); err != nil {
+			t.Fatal(err)
+		}
+		var old timelinePage
+		if err := json.Unmarshal(request(visitor, "GET", "/api/timeline", nil, 200, ""), &old); err != nil || old.Heading != "时间线" || old.TitleFirst != "PIECES OF" || old.TitleSecond != "MY TIMELINE" || old.ScrollHint != "向下滚动" || !slices.Equal(old.Entries, entries) {
+			t.Fatal("未兼容旧版时间线")
+		}
+		request(admin, "PUT", path, timelinePage{Entries: []timelineEntry{{Period: "时间", Title: "标题", First: "//example.com"}}}, 400, csrf)
+		request(admin, "PUT", path, timelinePage{Heading: strings.Repeat("字", 21), Entries: entries}, 400, csrf)
+		request(admin, "PUT", path, timelinePage{RibbonSecond: "//example.com", Entries: entries}, 400, csrf)
+		request(admin, "PUT", path, timelinePage{TitleFirst: strings.Repeat("字", 25), Entries: entries}, 400, csrf)
+		for _, want := range [][]timelineEntry{entries, {entries[1], entries[0]}, {}} {
+			page := timelinePage{TitleFirst: "OUR", TitleSecond: "STORIES", ScrollHint: "继续", RibbonFirst: "/timeline/night.svg", RibbonSecond: "/timeline/kite.svg", Heading: "回忆", Description: "我的故事", Entries: want}
+			request(admin, "PUT", path, page, 200, csrf)
+			var got timelinePage
+			raw := request(visitor, "GET", "/api/timeline", nil, 200, "")
+			if err := json.Unmarshal(raw, &got); err != nil || got.TitleFirst != page.TitleFirst || got.TitleSecond != page.TitleSecond || got.ScrollHint != page.ScrollHint || got.RibbonFirst != page.RibbonFirst || got.RibbonSecond != page.RibbonSecond || got.Heading != page.Heading || got.Description != page.Description || got.Entries == nil || !slices.Equal(got.Entries, want) {
+				t.Fatalf("时间线读取错误: %s, %v", raw, err)
+			}
+		}
+	})
 	t.Run("草稿发布搜索和撤回", func(t *testing.T) {
 		c := model.Content{Kind: "article", Title: "集成验收技术笔记", Summary: "中文摘要", Body: "## 本文关键词\n\n中文检索和100%覆盖\n\n```go\nfmt.Println(42)\n```", Status: "draft", Images: []string{}, TechStack: []string{}}
 		// Vue 新建内容时系统日期为空；写入 DTO 必须忽略这些只读字段。

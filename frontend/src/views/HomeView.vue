@@ -69,7 +69,6 @@ onMounted(load);
           你好，我是 {{ site.settings?.name || "ThirteenAsh"
           }}<span class="heading-dot">.</span>
         </h2>
-        <ProfileLetterTrigger v-if="site.settings" @click="letter?.open()" />
       </div>
       <p v-if="site.settings?.about" class="about-description">
         {{ site.settings.about }}
@@ -79,17 +78,50 @@ onMounted(load);
           skill
         }}</span>
       </div>
-      <a
-        v-if="site.settings?.github_url"
-        :href="site.settings.github_url"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="text-link about-link"
-        ><Icon name="github" :size="17" />在 GitHub 看更多<Icon
-          name="arrow"
-          :size="15"
-        />
-      </a>
+      <div class="about-actions">
+        <ProfileLetterTrigger v-if="site.settings" @click="letter?.open()" />
+        <RouterLink to="/timeline" class="timeline-link">
+          <span>时间线</span>
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32">
+            <g
+              transform="rotate(12 16 16)"
+              stroke="#4b459f"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M13 3h6v6h-6z" fill="#fba5ac" />
+              <path d="M12 3h8M24 10l2-2" />
+              <circle cx="16" cy="18" r="11.5" fill="#b2a1ff" />
+              <circle
+                cx="16"
+                cy="18"
+                r="8.5"
+                fill="#fff4cf"
+                stroke-width="1.2"
+              />
+              <path d="M16 12v6l4 2" fill="none" />
+              <circle cx="16" cy="18" r="1.4" fill="#ff6746" stroke="none" />
+            </g>
+            <path
+              d="M6 1l1.5 4.5L12 7 7.5 8.5 6 13 4.5 8.5 0 7l4.5-1.5Z"
+              fill="#ffda57"
+              stroke="#ef8139"
+            />
+          </svg>
+        </RouterLink>
+        <a
+          v-if="site.settings?.github_url"
+          :href="site.settings.github_url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-link"
+          ><Icon name="github" :size="17" />在 GitHub 看更多<Icon
+            name="arrow"
+            :size="15"
+          />
+        </a>
+      </div>
     </div>
   </section>
   <div v-if="error" class="error-panel" role="alert">
@@ -167,6 +199,49 @@ onMounted(load);
   </section>
 </template>
 <style scoped>
+.about-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px clamp(12px, 2vw, 28px);
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.timeline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.timeline-link span {
+  background: linear-gradient(100deg, #1867bc, #9852cc, #e24a39, #1867bc);
+  background-size: 160% 100%;
+  background-clip: text;
+  color: transparent;
+  transition: background-position 0.36s ease-out;
+}
+[data-theme="dark"] .timeline-link span {
+  filter: brightness(1.65);
+}
+.timeline-link svg {
+  transition: transform 0.3s ease-out;
+}
+.timeline-link:is(:hover, :focus-visible) svg {
+  transform: translateY(-3px) rotate(-18deg);
+}
+.timeline-link:is(:hover, :focus-visible) span {
+  background-position: 100% 50%;
+}
+@media (max-width: 450px) {
+  .about-actions {
+    column-gap: 10px;
+  }
+  .about-actions .text-link {
+    gap: 3px;
+    font-size: 12px;
+  }
+}
 .home-writing-links {
   display: flex;
   flex-wrap: wrap;

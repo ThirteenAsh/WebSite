@@ -20,6 +20,7 @@ const picker = ref<InstanceType<typeof MediaPicker>>();
     <span class="field-label">{{ label }}</span>
     <div v-if="modelValue" class="image-field-preview">
       <img :src="modelValue" :alt="label" /><button
+        type="button"
         class="icon-btn"
         :aria-label="`移除${label}`"
         @click="$emit('update:modelValue', '')"
@@ -28,6 +29,7 @@ const picker = ref<InstanceType<typeof MediaPicker>>();
       </button>
     </div>
     <button
+      type="button"
       class="image-field-add"
       :disabled="disabled"
       @click="picker?.open()"

@@ -313,13 +313,13 @@ func (a *Server) deleteUpload(w http.ResponseWriter, r *http.Request) {
 		serverError(w, e)
 		return
 	}
-	var settings []byte
-	if e = a.db.QueryRowContext(r.Context(), "SELECT payload FROM settings WHERE id=1").Scan(&settings); e != nil {
+	var inSettings bool
+	if e = a.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM settings WHERE LOCATE(?,CAST(payload AS CHAR))>0)", name).Scan(&inSettings); e != nil {
 		serverError(w, e)
 		return
 	}
-	if used || strings.Contains(string(settings), name) {
-		fail(w, 409, "图片仍被内容或个人信息引用，请先移除引用并保存")
+	if used || inSettings {
+		fail(w, 409, "图片仍被内容、时间线或个人信息引用，请先移除引用并保存")
 		return
 	}
 	if !imageFilename.MatchString(name) {

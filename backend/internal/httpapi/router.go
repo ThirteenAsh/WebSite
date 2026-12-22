@@ -22,6 +22,8 @@ func (a *Server) Handler() http.Handler {
 		jsonResponse(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/site", a.publicSite)
+	mux.HandleFunc("GET /api/timeline", a.getTimeline)
+	mux.Handle("PUT /api/admin/timeline", a.auth(http.HandlerFunc(a.saveTimeline)))
 	mux.HandleFunc("GET /api/contents", a.listPublic)
 	mux.HandleFunc("GET /api/contents/{id}", a.getPublic)
 	mux.HandleFunc("POST /api/visitor", func(w http.ResponseWriter, r *http.Request) {

@@ -42,7 +42,7 @@ func (a *Server) tasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	unused := []model.Upload{}
-	rows, err = a.db.QueryContext(ctx, `SELECT `+uploadColumns+` FROM uploads u WHERE NOT EXISTS(SELECT 1 FROM contents c WHERE `+uploadReference+`) AND EXISTS(SELECT 1 FROM settings WHERE id=1 AND LOCATE(u.filename,CAST(payload AS CHAR))=0) ORDER BY u.created_at`)
+	rows, err = a.db.QueryContext(ctx, `SELECT `+uploadColumns+` FROM uploads u WHERE NOT EXISTS(SELECT 1 FROM contents c WHERE `+uploadReference+`) AND NOT EXISTS(SELECT 1 FROM settings WHERE LOCATE(u.filename,CAST(payload AS CHAR))>0) ORDER BY u.created_at`)
 	if err == nil {
 		err = scanRows(rows, func() error { item, e := scanUpload(rows); unused = append(unused, item); return e })
 	}
