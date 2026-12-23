@@ -75,10 +75,6 @@ func replaceImage(path string, data []byte) error {
 }
 
 func (a *Server) rotateUpload(w http.ResponseWriter, r *http.Request) {
-	id, ok := contentID(w, r)
-	if !ok {
-		return
-	}
 	var input struct {
 		Direction string `json:"direction"`
 	}
@@ -89,6 +85,17 @@ func (a *Server) rotateUpload(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请选择向左或向右旋转")
 		return
 	}
+	a.transformUpload(w, r, input.Direction)
+}
+func (a *Server) compressUpload(w http.ResponseWriter, r *http.Request) {
+	a.transformUpload(w, r, "compress")
+}
+func (a *Server) transformUpload(w http.ResponseWriter, r *http.Request, action string) {
+	id, ok := contentID(w, r)
+	if !ok {
+		return
+	}
+	compress := action == "compress"
 	ctx := r.Context()
 	select {
 	case imageEncodingSlot <- struct{}{}:
@@ -129,7 +136,7 @@ func (a *Server) rotateUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if format == "gif" {
-		fail(w, 400, "旧 GIF 图片请先转为静态图片后再旋转")
+		fail(w, 400, "GIF 动图不支持压缩或旋转")
 		return
 	}
 	var img image.Image
@@ -142,29 +149,46 @@ func (a *Server) rotateUpload(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "图片已损坏")
 		return
 	}
-	rotated := quarterTurn(img, input.Direction == "right")
 	var data bytes.Buffer
-	switch format {
-	case "png":
-		err = png.Encode(&data, rotated)
-	case "jpeg":
-		err = jpeg.Encode(&data, rotated, &jpeg.Options{Quality: 95})
-	default:
-		// In lossless mode Quality controls compression effort, not pixel fidelity.
-		// Zero is rewritten to 75 by this wrapper, so use 1 for its fastest setting.
-		err = webp.Encode(&data, rotated, webp.Options{Lossless: true, Exact: true, Method: 0, Quality: 1})
+	if compress {
+		switch format {
+		case "png":
+			encoder := png.Encoder{CompressionLevel: png.BestCompression}
+			err = encoder.Encode(&data, img)
+		case "jpeg":
+			err = jpeg.Encode(&data, img, &jpeg.Options{Quality: 78})
+		case "webp":
+			err = webp.Encode(&data, img, webp.Options{Quality: 76, Method: 5})
+		default:
+			fail(w, 400, "不支持的图片格式")
+			return
+		}
+		if err == nil && data.Len() >= len(raw) {
+			jsonResponse(w, 200, u)
+			return
+		}
+	} else {
+		img = quarterTurn(img, action == "right")
+		switch format {
+		case "png":
+			err = png.Encode(&data, img)
+		case "jpeg":
+			err = jpeg.Encode(&data, img, &jpeg.Options{Quality: 95})
+		default:
+			err = webp.Encode(&data, img, webp.Options{Lossless: true, Exact: true, Method: 0, Quality: 1})
+		}
 	}
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	if data.Len() > maxImageBytes {
-		fail(w, 400, "旋转后的图片超过 8MB，请压缩后重试")
+		fail(w, 400, "处理后的图片超过 8MB")
 		return
 	}
 	u.Revision++
 	u.URL = "/uploads/" + u.Filename + "?v=" + strconv.FormatInt(u.Revision, 10)
-	u.Width, u.Height, u.Size = rotated.Bounds().Dx(), rotated.Bounds().Dy(), int64(data.Len())
+	u.Width, u.Height, u.Size = img.Bounds().Dx(), img.Bounds().Dy(), int64(data.Len())
 	if _, err = tx.ExecContext(ctx, "UPDATE uploads SET width=?,height=?,size_bytes=?,revision=? WHERE id=?", u.Width, u.Height, u.Size, u.Revision, id); err != nil {
 		serverError(w, err)
 		return

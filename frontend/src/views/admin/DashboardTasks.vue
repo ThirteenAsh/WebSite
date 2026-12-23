@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted, watchEffect } from "vue";
-import { ApiError, api, notify, errorMessage } from "../../lib/api";
-import { confirmAction } from "../../lib/dialogs";
+import { api, notify, errorMessage } from "../../lib/api";
+
 import {
   adminContentPath,
   kindName,
   formatDate,
-  type Upload,
   type Content,
   type SyncResult,
 } from "../../lib/types";
 type Item = Pick<Content, "kind" | "id" | "title">;
 interface Tasks {
   drafts: Item[];
-  unused: Upload[];
   sync: SyncResult | null;
   storage: boolean;
   latency: number;
@@ -26,8 +24,7 @@ interface Result {
 const tasks = ref<Tasks>(),
   links = ref<Result>(),
   error = ref(""),
-  busy = ref(""),
-  selected = ref<number[]>([]);
+  busy = ref("");
 const emit = defineEmits<{ alerts: [count: number] }>();
 watchEffect(() => {
   const t = tasks.value;
@@ -42,16 +39,13 @@ watchEffect(() => {
 async function load() {
   try {
     tasks.value = await api<Tasks>("/admin/tasks");
-    selected.value = tasks.value.unused
-      .filter((u) => Date.now() - Date.parse(u.created_at) > 86400000)
-      .map((u) => u.id);
     error.value = "";
   } catch (e) {
     error.value = errorMessage(e);
   }
 }
 onMounted(load);
-async function run(action: "links" | "sync" | "clean") {
+async function run(action: "links" | "sync") {
   if (!tasks.value || busy.value) return;
   busy.value = action;
   try {
@@ -62,43 +56,10 @@ async function run(action: "links" | "sync" | "clean") {
         method: "POST",
       });
       notify("已完成同步，更新 " + tasks.value.sync.updated + " 个项目");
-    } else {
-      const ids = [...selected.value];
-      if (
-        !ids.length ||
-        !(await confirmAction(
-          "将永久删除选中的 " +
-            ids.length +
-            " 张图片。未保存的编辑和站外引用无法检测，请先确认。",
-          {
-            title: "删除未使用的图片？",
-            tone: "danger",
-            confirmText: "永久删除",
-          },
-        ))
-      )
-        return;
-      let removed = 0;
-      for (const id of ids) {
-        try {
-          await api("/admin/uploads/" + id, { method: "DELETE" });
-          removed++;
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 409)) throw e;
-        }
-      }
-      notify(
-        "已删除 " +
-          removed +
-          " 张，跳过 " +
-          (ids.length - removed) +
-          " 张已被引用的图片",
-      );
     }
   } catch (e) {
     notify(errorMessage(e), "error");
   } finally {
-    if (action === "clean") await load();
     busy.value = "";
   }
 }
@@ -191,57 +152,6 @@ async function run(action: "links" | "sync" | "clean") {
             </div></template
           >
         </div>
-        <div>
-          <div class="row">
-            <h3>未使用图片 · {{ tasks.unused.length }}</h3>
-            <RouterLink to="/admin/media">图片库 ↗</RouterLink>
-          </div>
-          <details v-if="tasks.unused.length">
-            <summary>查看并清理图片</summary>
-            <p>近 24 小时上传的图片默认不选。请先保存所有编辑。</p>
-            <div class="scroll">
-              <label v-for="u of tasks.unused" :key="u.id"
-                ><input
-                  type="checkbox"
-                  v-model="selected"
-                  :value="u.id"
-                  :disabled="!!busy"
-                /><img :src="u.url" loading="lazy" alt="" />{{
-                  u.original_name
-                }}
-                · {{ Math.ceil(u.size_bytes / 1024) }} KB</label
-              >
-            </div>
-            <div class="row">
-              <button
-                class="text-link"
-                :disabled="!!busy"
-                @click="
-                  selected =
-                    selected.length === tasks.unused.length
-                      ? []
-                      : tasks.unused.map((u) => u.id)
-                "
-              >
-                {{
-                  selected.length === tasks.unused.length ? "取消全选" : "全选"
-                }}
-              </button>
-              <button
-                class="text-link warn"
-                :disabled="!!busy || !selected.length"
-                @click="run('clean')"
-              >
-                {{
-                  busy === "clean"
-                    ? "清理中…"
-                    : "一键删除选中图片 (" + selected.length + ")"
-                }}
-              </button>
-            </div>
-          </details>
-          <p v-else>没有可清理的图片</p>
-        </div>
       </div></template
     >
   </section>
@@ -307,22 +217,6 @@ summary {
 a:hover,
 summary:hover {
   text-decoration: underline;
-}
-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-}
-input {
-  width: auto;
-  accent-color: var(--accent);
-}
-img {
-  width: 42px;
-  height: 38px;
-  object-fit: cover;
-  border-radius: 4px;
 }
 @media (max-width: 700px) {
   .taskgrid {

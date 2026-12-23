@@ -50,12 +50,29 @@ function reset(key: keyof RepoOverrides) {
       <h2>仓库信息卡</h2>
       <span class="muted small-text">展示在作品详情中</span>
     </div>
-    <p class="muted small-text">
-      未修改的字段跟随 GitHub
-      更新；自定义后会保留你的填写内容。清空描述、语言、日期或链接可隐藏对应内容，名称留空时使用作品标题。
-    </p>
-    <div v-if="content.repo_full_name" class="repo-source">
-      <strong>同步来源</strong><span>{{ content.repo_full_name }}</span>
+    <div class="repo-source">
+      <div class="repo-field-heading">
+        <label for="repo-source">同步来源</label>
+        <label class="sync-toggle"
+          ><input
+            type="checkbox"
+            role="switch"
+            aria-label="GitHub 同步"
+            :disabled="!content.repo_full_name"
+            :checked="!!content.repo_full_name && !content.repo_sync_paused"
+            @change="
+              content.repo_sync_paused = !($event.target as HTMLInputElement)
+                .checked
+            "
+          /> GitHub 同步</label
+        >
+      </div>
+      <input
+        id="repo-source"
+        v-model.trim="content.repo_full_name"
+        placeholder="owner/repo 或 https://github.com/owner/repo"
+        maxlength="180"
+      />
     </div>
     <div class="repo-card-fields">
       <div
@@ -78,7 +95,11 @@ function reset(key: keyof RepoOverrides) {
             {{ resetLabel }}
           </button>
           <span v-else class="muted small-text">{{
-            content.repo_full_name ? "跟随 GitHub" : "尚未自定义"
+            content.repo_full_name
+              ? content.repo_sync_paused
+                ? "同步已暂停"
+                : "跟随 GitHub"
+              : "尚未自定义"
           }}</span>
         </div>
         <textarea
@@ -139,3 +160,21 @@ function reset(key: keyof RepoOverrides) {
     <RepoPanel :content="content" />
   </section>
 </template>
+
+<style scoped>
+.repo-source {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sync-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sync-toggle input {
+  margin: 0;
+}
+</style>

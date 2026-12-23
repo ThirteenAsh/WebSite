@@ -151,8 +151,6 @@ func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) 
 	jsonResponse(w, 200, c)
 }
 func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
-	a.uploadMu.Lock()
-	defer a.uploadMu.Unlock()
 	var input contentInput
 	if !decode(w, r, &input) {
 		return
@@ -162,19 +160,14 @@ func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e.Error())
 		return
 	}
-	// 仓库关联仅能通过 GitHub 导入，客户端不能伪造同步来源。
-	c.RepoID = nil
-	c.RepoFullName = ""
-	c.RepoName = ""
-	c.RepoDescription = ""
-	c.RepoLanguage = ""
-	c.RepoURL = ""
-	c.RepoUpdatedAt = nil
-	if c.Status == "published" {
+	if !a.resolveSource(w, r, input, &c) {
+		return
+	}
+	a.uploadMu.Lock()
+	defer a.uploadMu.Unlock()
+	if c.Status == "published" && c.PublishedAt == nil {
 		now := time.Now().UTC()
 		c.PublishedAt = &now
-	} else {
-		c.PublishedAt = nil
 	}
 	if len(input.UploadIDs) > 1000 {
 		fail(w, 400, "首次保存最多归类 1000 张图片")
@@ -187,6 +180,9 @@ func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if !sourceAvailable(w, r, tx, c, 0) {
+		return
+	}
 	id, e := repository.InsertContent(ctx, tx, c)
 	if e != nil {
 		serverError(w, e)
@@ -210,8 +206,6 @@ func (a *Server) createContent(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 201, map[string]int64{"id": id})
 }
 func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
-	a.uploadMu.Lock()
-	defer a.uploadMu.Unlock()
 	id, ok := contentID(w, r)
 	if !ok {
 		return
@@ -225,6 +219,11 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e.Error())
 		return
 	}
+	if !a.resolveSource(w, r, input, &c) {
+		return
+	}
+	a.uploadMu.Lock()
+	defer a.uploadMu.Unlock()
 	tx, e := a.db.BeginTx(r.Context(), nil)
 	if e != nil {
 		serverError(w, e)
@@ -245,6 +244,27 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 	if kind != c.Kind {
 		fail(w, 400, "已有内容不能更改形式，请新建内容")
 		return
+	}
+	if kind == "project" {
+		if input.RepoSource != nil {
+			if !sourceAvailable(w, r, tx, c, id) {
+				return
+			}
+			_, e = tx.ExecContext(r.Context(), "UPDATE contents SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=? WHERE id=?", c.RepoID, c.RepoFullName, c.RepoName, c.RepoDescription, c.RepoLanguage, c.RepoURL, c.RepoUpdatedAt, id)
+			if e != nil {
+				serverError(w, e)
+				return
+			}
+		}
+		if input.RepoSyncPaused != nil {
+			if _, e = tx.ExecContext(r.Context(), "UPDATE contents SET repo_sync_paused=? WHERE id=?", c.RepoSyncPaused, id); e != nil {
+				serverError(w, e)
+				return
+			}
+		}
+	}
+	if c.PublishedAt != nil {
+		published = c.PublishedAt
 	}
 	if c.Status == "published" && published == nil {
 		now := time.Now().UTC()

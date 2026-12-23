@@ -19,6 +19,7 @@ export interface Content {
   status: "draft" | "published";
   featured: boolean;
   sort_order: number;
+  repo_sync_paused?: boolean;
   repo_id: number | null;
   repo_full_name: string;
   repo_name: string;
@@ -72,6 +73,8 @@ export interface Page<T> {
   limit?: number;
 }
 export interface Upload {
+  timeline?: boolean;
+  mime_type?: string;
   id: number;
   url: string;
   filename: string;

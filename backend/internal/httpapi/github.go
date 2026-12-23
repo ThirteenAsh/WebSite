@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +14,62 @@ import (
 	"thirteenash/internal/model"
 	"thirteenash/internal/repository"
 )
+
+var repoSourcePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$")
+
+// 仅显式更改来源时访问 GitHub，避免正常编辑受网络或限流影响。
+func (a *Server) resolveSource(w http.ResponseWriter, r *http.Request, input contentInput, c *model.Content) bool {
+	if c.Kind != "project" {
+		return true
+	}
+	if input.RepoSyncPaused != nil {
+		c.RepoSyncPaused = *input.RepoSyncPaused
+	}
+	if input.RepoSource == nil {
+		return true
+	}
+	name := strings.TrimSpace(*input.RepoSource)
+	if name == "" {
+		return true
+	}
+	name = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(name, "https://github.com/"), "/"), ".git")
+	if !repoSourcePattern.MatchString(name) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
+		fail(w, 400, "请填写 GitHub 公开仓库的 owner/repo 或完整链接")
+		return false
+	}
+	repo, err := a.github.GetRepo(r.Context(), name)
+	if err != nil {
+		fail(w, 502, err.Error())
+		return false
+	}
+	if repo.Private || repo.ID <= 0 || !repoSourcePattern.MatchString(repo.FullName) {
+		fail(w, 400, "只能关联有效的公开仓库")
+		return false
+	}
+	c.RepoID = &repo.ID
+	c.RepoFullName = repo.FullName
+	c.RepoName = repo.Name
+	c.RepoURL = repo.HTMLURL
+	c.RepoUpdatedAt = repo.PushedAt
+	c.RepoLanguage = repo.Language
+	c.RepoDescription = repo.Description
+	return true
+}
+func sourceAvailable(w http.ResponseWriter, r *http.Request, tx *sql.Tx, c model.Content, id int64) bool {
+	if c.RepoID == nil {
+		return true
+	}
+	var taken bool
+	if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM contents WHERE (repo_id=? OR repo_full_name=?) AND id<>?)", *c.RepoID, c.RepoFullName, id).Scan(&taken); err != nil {
+		serverError(w, err)
+		return false
+	}
+	if taken {
+		fail(w, 409, "此仓库已关联其他作品")
+		return false
+	}
+	return true
+}
 
 func (a *Server) fetchRepos(ctx context.Context) ([]github.Repository, error) {
 	s, err := a.settings(ctx)
@@ -142,7 +199,7 @@ func (a *Server) syncRepos(ctx context.Context, trigger string) (syncResult, err
 		return result, errSyncRunning
 	}
 	defer a.syncMu.Unlock()
-	rows, e := a.db.QueryContext(ctx, "SELECT id,repo_full_name FROM contents WHERE kind='project' AND repo_full_name<>''")
+	rows, e := a.db.QueryContext(ctx, "SELECT id,repo_full_name FROM contents WHERE kind='project' AND repo_full_name<>'' AND repo_sync_paused=0")
 	if e != nil {
 		return result, e
 	}
@@ -182,7 +239,7 @@ func (a *Server) syncRepos(ctx context.Context, trigger string) (syncResult, err
 			result.Errors = append(result.Errors, t.Name+": 仓库已非公开，保留上次信息")
 			continue
 		}
-		_, e = a.db.ExecContext(ctx, `UPDATE contents SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=?,updated_at=updated_at WHERE id=?`, repo.ID, repo.FullName, repo.Name, repo.Description, repo.Language, repo.HTMLURL, repo.PushedAt, t.ID)
+		_, e = a.db.ExecContext(ctx, `UPDATE contents SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=?,updated_at=updated_at WHERE id=? AND repo_full_name=? AND repo_sync_paused=0`, repo.ID, repo.FullName, repo.Name, repo.Description, repo.Language, repo.HTMLURL, repo.PushedAt, t.ID, t.Name)
 		if e != nil {
 			return result, e
 		}

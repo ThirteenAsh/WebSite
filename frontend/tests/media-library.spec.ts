@@ -82,6 +82,8 @@ async function fixture(page: Page) {
         (image) =>
           (!scope || (image.content_id || 0) === Number(scope)) &&
           (!kind ||
+            (kind === "unused" && image.id === 29) ||
+            (kind === "timeline" && image.timeline) ||
             (image.content_id === 42 && kind === "article") ||
             (image.content_id === 7 && kind === "project")) &&
           image.original_name.includes(q),
@@ -124,6 +126,37 @@ async function fixture(page: Page) {
   return state;
 }
 
+test("文章发布时间按北京时间保存", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/admin/contents/new");
+  await page.getByLabel("标题", { exact: true }).fill("时间测试");
+  await page.getByLabel("发布时间", { exact: true }).fill("2024-05-01T01:30");
+  await page.getByRole("button", { name: "发布内容", exact: true }).click();
+  await expect
+    .poll(() => state.article.published_at)
+    .toBe("2024-04-30T17:30:00.000Z");
+});
+test("时间线分类、压缩与未引用图片筛选", async ({ page }) => {
+  const state = await fixture(page);
+  state.uploads[0]!.timeline = true;
+  await page.route("**/api/admin/uploads/1/compress", (route) =>
+    route.fulfill({
+      json: { ...state.uploads[0], url: "/avatar.jpg?v=1", size_bytes: 4000 },
+    }),
+  );
+  await page.goto("/admin/media");
+  await page.getByRole("combobox", { name: "图片分类" }).click();
+  await page.getByRole("option", { name: "时间线", exact: true }).click();
+  await expect(page.locator(".media-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "压缩 安装步骤-1.png" }).click();
+  await page.getByRole("button", { name: "确认压缩" }).click();
+  await expect(page.locator(".media-card img")).toHaveAttribute(
+    "src",
+    "/avatar.jpg?v=1",
+  );
+  await page.getByText("查找未引用图片").click();
+  await expect(page.locator(".media-card")).toContainText("待整理.png");
+});
 test("选择器默认按当前文章找图，支持分页和大图，后台可以移动分类", async ({
   page,
 }) => {

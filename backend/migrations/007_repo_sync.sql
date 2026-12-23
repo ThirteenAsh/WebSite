@@ -1,0 +1,1 @@
+ALTER TABLE contents ADD COLUMN repo_sync_paused BOOLEAN NOT NULL DEFAULT FALSE;

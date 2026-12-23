@@ -17,6 +17,7 @@ import {
 } from "../../lib/types";
 import Gallery from "../../components/Gallery.vue";
 import Icon from "../../components/Icon.vue";
+import PublishedAtField from "../../components/PublishedAtField.vue";
 import AdminBackLink from "../../components/AdminBackLink.vue";
 import MarkdownBody from "../../components/MarkdownBody.vue";
 import MomentImagesEditor from "../../components/MomentImagesEditor.vue";
@@ -35,6 +36,7 @@ const payload = computed(() => ({
   body: content.value.body,
   images: content.value.images,
   status: content.value.status,
+  published_at: content.value.published_at,
 }));
 const serialized = computed(() => JSON.stringify(payload.value));
 const dirty = computed(
@@ -229,6 +231,7 @@ onBeforeUnmount(() => {
             spellcheck="false"
             placeholder="这一刻，有什么想记下的…&#10;&#10;支持 Markdown，也可以只发图片。"
           />
+          <PublishedAtField v-model="content.published_at" />
           <MomentImagesEditor
             v-model="content.images"
             :content-id="content.id"

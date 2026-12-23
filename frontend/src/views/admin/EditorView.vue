@@ -25,6 +25,7 @@ import {
 } from "../../lib/types";
 import { markdownExcerpt } from "../../lib/markdown";
 import Icon from "../../components/Icon.vue";
+import PublishedAtField from "../../components/PublishedAtField.vue";
 import AdminBackLink from "../../components/AdminBackLink.vue";
 import MarkdownBody from "../../components/MarkdownBody.vue";
 import ImageField from "../../components/ImageField.vue";
@@ -39,6 +40,7 @@ const route = useRoute(),
   error = ref(""),
   baseline = ref(""),
   stack = ref("");
+let savedSource = "";
 const preview = ref(false);
 const textarea = ref<HTMLTextAreaElement>(),
   picker = ref<InstanceType<typeof MediaPicker>>(),
@@ -83,6 +85,7 @@ async function load() {
       return;
     }
     content.value.repo_overrides ||= {};
+    savedSource = content.value.repo_full_name || "";
     stack.value = content.value.tech_stack.join(", ");
     baseline.value = serialized.value;
   } catch (e) {
@@ -117,10 +120,15 @@ async function save(status: Content["status"]) {
   busy.value = true;
   try {
     const isNew = !c.id;
-    const data =
-      isNew && pendingUploads.size
-        ? { ...c, upload_ids: [...pendingUploads] }
-        : c;
+    const changedSource =
+      isProject.value && (c.repo_full_name || "") !== savedSource;
+    const data = {
+      ...c,
+      ...(changedSource ? { repo_source: c.repo_full_name } : {}),
+      ...(isNew && pendingUploads.size
+        ? { upload_ids: [...pendingUploads] }
+        : {}),
+    };
     const saved = await api<{ id: number }>(
       isNew ? "/admin/contents" : `/admin/contents/${c.id}`,
       { method: isNew ? "POST" : "PUT", body: JSON.stringify(data) },
@@ -135,6 +143,7 @@ async function save(status: Content["status"]) {
         : "已保存到草稿箱",
     );
     if (isNew) await router.replace(adminContentPath(content.value));
+    else if (changedSource) await load();
   } catch (e) {
     void showError(errorMessage(e), "内容未保存");
   } finally {
@@ -491,6 +500,11 @@ onBeforeRouteUpdate((to, from) => {
                 : "草稿仅在后台可见，发布后才会出现在个人空间。"
             }}
           </p>
+          <PublishedAtField
+            v-if="!isProject"
+            v-model="content.published_at"
+            :disabled="busy"
+          />
           <ImageField
             v-model="content.cover_url"
             label="封面"
@@ -550,7 +564,11 @@ onBeforeRouteUpdate((to, from) => {
             <strong>已关联 GitHub</strong
             ><span>{{ content.repo_full_name }}</span>
             <p>
-              每日同步更新原始仓库信息，保留自定义的卡片内容、作品介绍及精选设置。
+              {{
+                content.repo_sync_paused
+                  ? "已暂停手动和每日同步。"
+                  : "手动和每日同步将更新仓库信息，保留自定义内容。"
+              }}
             </p>
           </div>
           <RouterLink v-else to="/admin/projects?view=github" class="text-link"

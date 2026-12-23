@@ -8,14 +8,14 @@ import (
 	"thirteenash/internal/model"
 )
 
-const ContentColumns = `id,kind,label,title,summary,body,cover_url,images,tech_stack,status,featured,sort_order,repo_id,repo_full_name,repo_name,repo_description,repo_language,repo_url,repo_updated_at,repo_overrides,demo_url,docs_url,release_url,view_count,like_count,published_at,created_at,updated_at`
+const ContentColumns = `id,kind,label,title,summary,body,cover_url,images,tech_stack,status,featured,sort_order,repo_sync_paused,repo_id,repo_full_name,repo_name,repo_description,repo_language,repo_url,repo_updated_at,repo_overrides,demo_url,docs_url,release_url,view_count,like_count,published_at,created_at,updated_at`
 
 type scanner interface{ Scan(...any) error }
 
 func ScanContent(row scanner) (model.Content, error) {
 	var c model.Content
 	var images, stack, overrides []byte
-	err := row.Scan(&c.ID, &c.Kind, &c.Label, &c.Title, &c.Summary, &c.Body, &c.CoverURL, &images, &stack, &c.Status, &c.Featured, &c.SortOrder, &c.RepoID, &c.RepoFullName, &c.RepoName, &c.RepoDescription, &c.RepoLanguage, &c.RepoURL, &c.RepoUpdatedAt, &overrides, &c.DemoURL, &c.DocsURL, &c.ReleaseURL, &c.ViewCount, &c.LikeCount, &c.PublishedAt, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.Kind, &c.Label, &c.Title, &c.Summary, &c.Body, &c.CoverURL, &images, &stack, &c.Status, &c.Featured, &c.SortOrder, &c.RepoSyncPaused, &c.RepoID, &c.RepoFullName, &c.RepoName, &c.RepoDescription, &c.RepoLanguage, &c.RepoURL, &c.RepoUpdatedAt, &overrides, &c.DemoURL, &c.DocsURL, &c.ReleaseURL, &c.ViewCount, &c.LikeCount, &c.PublishedAt, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return c, err
 	}
@@ -45,7 +45,7 @@ func InsertContent(ctx context.Context, db interface {
 	images, _ := json.Marshal(c.Images)
 	stack, _ := json.Marshal(c.TechStack)
 	overrides, _ := json.Marshal(c.RepoOverrides)
-	result, e := db.ExecContext(ctx, `INSERT INTO contents(kind,label,title,summary,body,cover_url,images,tech_stack,status,featured,sort_order,repo_id,repo_full_name,repo_name,repo_description,repo_language,repo_url,repo_updated_at,repo_overrides,demo_url,docs_url,release_url,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Kind, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, stack, c.Status, c.Featured, c.SortOrder, c.RepoID, c.RepoFullName, c.RepoName, c.RepoDescription, c.RepoLanguage, c.RepoURL, c.RepoUpdatedAt, overrides, c.DemoURL, c.DocsURL, c.ReleaseURL, c.PublishedAt)
+	result, e := db.ExecContext(ctx, `INSERT INTO contents(kind,label,title,summary,body,cover_url,images,tech_stack,status,featured,sort_order,repo_sync_paused,repo_id,repo_full_name,repo_name,repo_description,repo_language,repo_url,repo_updated_at,repo_overrides,demo_url,docs_url,release_url,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Kind, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, stack, c.Status, c.Featured, c.SortOrder, c.RepoSyncPaused, c.RepoID, c.RepoFullName, c.RepoName, c.RepoDescription, c.RepoLanguage, c.RepoURL, c.RepoUpdatedAt, overrides, c.DemoURL, c.DocsURL, c.ReleaseURL, c.PublishedAt)
 	if e != nil {
 		return 0, e
 	}

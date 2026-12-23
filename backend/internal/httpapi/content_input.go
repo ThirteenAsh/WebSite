@@ -12,26 +12,33 @@ import (
 
 // 写入请求只接收可编辑字段，系统时间、统计和 GitHub 元数据由服务端维护。
 type contentInput struct {
-	Kind          string               `json:"kind"`
-	Label         string               `json:"label"`
-	Title         string               `json:"title"`
-	Summary       string               `json:"summary"`
-	Body          string               `json:"body"`
-	CoverURL      string               `json:"cover_url"`
-	Images        []string             `json:"images"`
-	TechStack     []string             `json:"tech_stack"`
-	Status        string               `json:"status"`
-	Featured      bool                 `json:"featured"`
-	SortOrder     int                  `json:"sort_order"`
-	DemoURL       string               `json:"demo_url"`
-	DocsURL       string               `json:"docs_url"`
-	ReleaseURL    string               `json:"release_url"`
-	RepoOverrides *model.RepoOverrides `json:"repo_overrides"`
-	UploadIDs     []int64              `json:"upload_ids"`
+	RepoSource     *string              `json:"repo_source"`
+	RepoSyncPaused *bool                `json:"repo_sync_paused"`
+	PublishedAt    *time.Time           `json:"published_at"`
+	Kind           string               `json:"kind"`
+	Label          string               `json:"label"`
+	Title          string               `json:"title"`
+	Summary        string               `json:"summary"`
+	Body           string               `json:"body"`
+	CoverURL       string               `json:"cover_url"`
+	Images         []string             `json:"images"`
+	TechStack      []string             `json:"tech_stack"`
+	Status         string               `json:"status"`
+	Featured       bool                 `json:"featured"`
+	SortOrder      int                  `json:"sort_order"`
+	DemoURL        string               `json:"demo_url"`
+	DocsURL        string               `json:"docs_url"`
+	ReleaseURL     string               `json:"release_url"`
+	RepoOverrides  *model.RepoOverrides `json:"repo_overrides"`
+	UploadIDs      []int64              `json:"upload_ids"`
 }
 
 func (v contentInput) content() model.Content {
 	c := model.Content{Kind: v.Kind, Label: v.Label, Title: v.Title, Summary: v.Summary, Body: v.Body, CoverURL: v.CoverURL, Images: v.Images, TechStack: v.TechStack, Status: v.Status, Featured: v.Featured, SortOrder: v.SortOrder, DemoURL: v.DemoURL, DocsURL: v.DocsURL, ReleaseURL: v.ReleaseURL}
+	if v.PublishedAt != nil && (v.Kind == "article" || v.Kind == "moment") {
+		published := v.PublishedAt.UTC()
+		c.PublishedAt = &published
+	}
 	if v.RepoOverrides != nil {
 		c.RepoOverrides = *v.RepoOverrides
 	}
@@ -54,6 +61,9 @@ func validURL(value string, image bool) bool {
 }
 
 func validateContent(c *model.Content) error {
+	if c.PublishedAt != nil && (c.PublishedAt.Year() < 1000 || c.PublishedAt.Year() > 9999) {
+		return errors.New("发布时间超出范围")
+	}
 	c.Title = strings.TrimSpace(c.Title)
 	c.Summary = strings.TrimSpace(c.Summary)
 	c.Label = strings.TrimSpace(c.Label)

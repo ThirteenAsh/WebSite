@@ -20,3 +20,6 @@ var UploadRotationSchema string
 
 //go:embed 006_analytics.sql
 var AnalyticsSchema string
+
+//go:embed 007_repo_sync.sql
+var RepoSyncSchema string

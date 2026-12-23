@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted, computed, watch } from "vue";
 import TimelineIntro from "../components/TimelineIntro.vue";
 import TimelineOutro from "../components/TimelineOutro.vue";
 import { api, errorMessage } from "../lib/api";
@@ -7,6 +7,92 @@ import type { TimelinePage } from "../lib/types";
 const timeline = ref<TimelinePage>();
 const entries = computed(() => timeline.value?.entries);
 const error = ref("");
+const list = ref<HTMLOListElement>();
+watch(
+  list,
+  (root, _, cleanup) => {
+    if (!root) return;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const visible = new Set<HTMLElement>();
+    const flights = new Map<
+      HTMLElement,
+      { path: SVGPathElement; plane: SVGGElement; length: number }
+    >();
+    let frame = 0;
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    function update() {
+      frame = 0;
+      if (motion.matches) return;
+      const height = window.innerHeight;
+      const boxes = Array.from(visible, (el) => ({
+        el,
+        box: el.getBoundingClientRect(),
+      }));
+      for (const { el, box } of boxes) {
+        const flight = flights.get(el);
+        if (!flight) {
+          const progress = clamp((height - box.top) / (height * 0.38));
+          el.style.setProperty("--away", String((1 - progress) ** 2));
+          continue;
+        }
+        const { path, plane, length } = flight;
+        // 取虚线的切线定向，补偿手机端 viewBox 的非等比缩放。
+        const t = clamp(
+          (height * 0.84 - box.top) / (height * 0.52 + box.height),
+        );
+        const d = length * (0.035 + 0.91 * t * t * (3 - 2 * t));
+        const point = path.getPointAtLength(d);
+        const ahead = path.getPointAtLength(d + 2);
+        const sx = box.width / 1000,
+          sy = box.height / 200;
+        if (!sx || !sy) continue;
+        const angle =
+          (Math.atan2((ahead.y - point.y) * sy, (ahead.x - point.x) * sx) *
+            180) /
+          Math.PI;
+        const scale = clamp(box.width / 850) * 0.38 + 0.68;
+        plane.setAttribute(
+          "transform",
+          `translate(${point.x} ${point.y}) scale(${scale / sx} ${scale / sy}) rotate(${angle})`,
+        );
+      }
+    }
+    function schedule() {
+      if (!frame && !motion.matches) frame = requestAnimationFrame(update);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement;
+          if (entry.isIntersecting) visible.add(el);
+          else visible.delete(el);
+        }
+        schedule();
+      },
+      { rootMargin: "120px 0px" },
+    );
+    root
+      .querySelectorAll<HTMLElement>(".story,.photos,.trail")
+      .forEach((el) => {
+        const path = el.querySelector("path"),
+          plane = el.querySelector("g");
+        if (path && plane)
+          flights.set(el, { path, plane, length: path.getTotalLength() });
+        observer.observe(el);
+      });
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    motion.addEventListener("change", schedule);
+    cleanup(() => {
+      observer.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      motion.removeEventListener("change", schedule);
+      cancelAnimationFrame(frame);
+    });
+  },
+  { flush: "post" },
+);
 const pictures = computed(() => [
   ...new Set(
     entries.value
@@ -26,6 +112,7 @@ onMounted(load);
 </script>
 <template>
   <TimelineIntro
+    v-if="timeline"
     :images="pictures"
     :film-enabled="timeline?.filmEnabled"
     :title-first="timeline?.titleFirst"
@@ -37,9 +124,11 @@ onMounted(load);
   <div v-if="error" class="error-panel" role="alert">
     {{ error }} <button class="text-link" @click="load">重试</button>
   </div>
-  <p v-else-if="!entries" class="loading-panel">正在读取时间线…</p>
+  <div v-else-if="!entries" role="status" style="min-height: 80svh">
+    <span class="sr-only">正在读取时间线…</span>
+  </div>
   <p v-else-if="!entries.length" class="loading-panel">还没有留下记录。</p>
-  <ol v-else aria-label="时间线">
+  <ol v-else ref="list" aria-label="时间线">
     <li
       v-for="(entry, index) in entries"
       :key="index"
@@ -81,6 +170,16 @@ onMounted(load);
           stroke="currentColor"
           stroke-width="3"
         />
+        <g
+          class="plane"
+          stroke="#37271e"
+          stroke-width="1.7"
+          stroke-linejoin="round"
+        >
+          <path fill="#ff7544" d="M26 0 -19 -16 -11 -1 -19 16Z" />
+          <path fill="#fff2cb" d="M26 0 -11 -1 -14 8Z" />
+          <path fill="#ffcb55" d="M26 0 -19 16 -6 2Z" />
+        </g>
       </svg>
       <div v-else class="continued">
         <svg aria-hidden="true" viewBox="0 0 90 64" width="90" height="64">
@@ -188,6 +287,7 @@ p {
   transform: rotate(-5deg);
 }
 .trail {
+  overflow: visible;
   width: 100%;
   height: clamp(108px, 17vw, 210px);
   grid-column: 1/-1;
@@ -195,6 +295,53 @@ p {
 }
 .reverse .trail {
   transform: scaleX(-1);
+}
+.plane {
+  filter: drop-shadow(1px 3px 2px #45230730);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plane:not([transform]) {
+    opacity: 0;
+  }
+  .photos img {
+    translate: calc(-24% * var(--away, 1)) calc(-38% * var(--away, 1));
+    rotate: calc(-14deg * var(--away, 1));
+    opacity: calc(1 - var(--away, 1));
+    transition:
+      translate 0.55s cubic-bezier(0.19, 0.78, 0.24, 1.08),
+      rotate 0.58s ease-out,
+      opacity 0.25s;
+  }
+  .photos img + img {
+    translate: calc(29% * var(--away, 1)) calc(-52% * var(--away, 1));
+    rotate: calc(17deg * var(--away, 1));
+    transition-duration: 0.7s, 0.72s, 0.3s;
+  }
+  .photos img:only-child {
+    translate: 0 calc(-42% * var(--away, 1));
+  }
+  .story > * {
+    opacity: calc(1 - var(--away, 1));
+    transition:
+      translate 0.55s cubic-bezier(0.16, 0.85, 0.2, 1),
+      opacity 0.3s;
+  }
+  .story h2 {
+    translate: calc(-24% * var(--away, 1)) calc(-36px * var(--away, 1));
+  }
+  .story h3 {
+    translate: calc(22% * var(--away, 1)) 0;
+    transition-duration: 0.62s, 0.32s;
+  }
+  .story p {
+    translate: 0 calc(50px * var(--away, 1));
+    transition-duration: 0.7s, 0.36s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plane {
+    display: none;
+  }
 }
 .continued {
   grid-column: 2;

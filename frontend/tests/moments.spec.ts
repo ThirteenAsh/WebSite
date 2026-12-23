@@ -175,6 +175,7 @@ test.describe("手机快捷发布", () => {
         behavior: "instant",
       }),
     );
+    await page.getByLabel("发布时间", { exact: true }).fill("2021-04-02T01:30");
     const publish = page.getByRole("button", { name: "发布日常", exact: true });
     await expect(publish).toBeInViewport({ ratio: 1 });
     await publish.tap();
@@ -182,6 +183,7 @@ test.describe("手机快捷发布", () => {
     expect(state.saved[0]).toMatchObject({
       kind: "moment",
       status: "published",
+      published_at: "2021-04-01T17:30:00.000Z",
       body: "在外面记录的一条日常",
       images: ["/avatar.jpg?uploaded=1"],
     });
@@ -318,6 +320,7 @@ test("日常编辑支持排序、预览、草稿恢复及发布，文章编辑�
     "body",
     "images",
     "kind",
+    "published_at",
     "status",
   ]);
   await page.reload();

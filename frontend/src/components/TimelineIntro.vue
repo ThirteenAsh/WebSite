@@ -52,6 +52,18 @@ const frames = computed(() => {
   }
   return rows;
 });
+// 优先解码首屏中央的照片，复用胶卷已有的 img 元素，不重复发起请求。
+const film = ref<HTMLElement>();
+onMounted(() => {
+  if (!props.filmEnabled || !film.value) return;
+  const seen = new Set<string>();
+  const photos = Array.from(film.value.querySelectorAll("img"));
+  for (const photo of photos) {
+    if (seen.has(photo.src)) continue;
+    seen.add(photo.src);
+    void photo.decode().catch(() => {});
+  }
+});
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 let touchY = 0;
 function scroll() {
@@ -143,7 +155,7 @@ onBeforeUnmount(() => {
         :aria-pressed="active"
         @click="active = !active"
       ></button>
-      <div class="strips" aria-hidden="true">
+      <div class="strips" ref="film" aria-hidden="true">
         <div
           class="strip"
           v-for="([angle, mobile, direction, offset], i) in bands"
@@ -178,6 +190,8 @@ onBeforeUnmount(() => {
                   v-if="url"
                   :key="url"
                   :src="url"
+                  loading="eager"
+                  :fetchpriority="Math.abs(n - 6) <= 3 ? 'high' : 'auto'"
                   decoding="async"
                   alt=""
                   @error="($event.target as HTMLImageElement).hidden = true"

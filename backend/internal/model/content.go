@@ -40,6 +40,7 @@ type Content struct {
 	Status          string        `json:"status"`
 	Featured        bool          `json:"featured"`
 	SortOrder       int           `json:"sort_order"`
+	RepoSyncPaused  bool          `json:"repo_sync_paused"`
 	RepoID          *int64        `json:"repo_id"`
 	RepoFullName    string        `json:"repo_full_name"`
 	RepoName        string        `json:"repo_name"`

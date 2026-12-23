@@ -5,6 +5,7 @@ import (
 )
 
 type Upload struct {
+	Timeline     bool      `json:"timeline"`
 	ID           int64     `json:"id"`
 	Filename     string    `json:"filename"`
 	OriginalName string    `json:"original_name"`

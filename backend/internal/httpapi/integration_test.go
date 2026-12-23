@@ -105,6 +105,14 @@ func TestIntegration(t *testing.T) {
 			_ = json.NewEncoder(w).Encode([]github.Repository{repo})
 			return
 		}
+		if r.URL.Path == "/repos/fixture/other" {
+			repo.ID = 999002
+			repo.Name = "other"
+			repo.FullName = "fixture/other"
+			repo.HTMLURL = "https://github.com/fixture/other"
+			_ = json.NewEncoder(w).Encode(repo)
+			return
+		}
 		if r.URL.Path == "/repos/fixture/fixture-repo" {
 			_ = json.NewEncoder(w).Encode(repo)
 			return
@@ -207,6 +215,25 @@ func TestIntegration(t *testing.T) {
 			if err := json.Unmarshal(raw, &got); err != nil || got.TitleFirst != page.TitleFirst || got.TitleSecond != page.TitleSecond || got.ScrollHint != page.ScrollHint || got.FilmEnabled != page.FilmEnabled || got.Heading != page.Heading || got.Description != page.Description || got.Entries == nil || !slices.Equal(got.Entries, want) {
 				t.Fatalf("时间线读取错误: %s, %v", raw, err)
 			}
+		}
+	})
+	t.Run("修改文章和日常发布时间", func(t *testing.T) {
+		for _, kind := range []string{"article", "moment"} {
+			input := map[string]any{"kind": kind, "title": "日期", "body": "日期测试", "status": "published", "published_at": "2020-01-02T02:30:00+08:00"}
+			var result map[string]int64
+			if err := json.Unmarshal(request(admin, "POST", "/api/admin/contents", input, 201, csrf), &result); err != nil {
+				t.Fatal(err)
+			}
+			path := fmt.Sprintf("/api/admin/contents/%d", result["id"])
+			for _, want := range []string{"2020-01-01T18:30:00Z", "2022-06-02T04:00:00Z"} {
+				var got model.Content
+				if err := json.Unmarshal(request(admin, "GET", path, nil, 200, csrf), &got); err != nil || got.PublishedAt == nil || got.PublishedAt.UTC().Format(time.RFC3339) != want {
+					t.Fatalf("错误发布时间 %+v %v", got.PublishedAt, err)
+				}
+				input["published_at"] = "2022-06-02T04:00:00Z"
+				request(admin, "PUT", path, input, 200, csrf)
+			}
+			request(admin, "DELETE", path, nil, 200, csrf)
 		}
 	})
 	t.Run("草稿发布搜索和撤回", func(t *testing.T) {
@@ -499,11 +526,21 @@ func TestIntegration(t *testing.T) {
 		}
 		assertUnused := func(want bool) {
 			t.Helper()
-			report := request(admin, "GET", "/api/admin/tasks", nil, 200, csrf)
+			report := request(admin, "GET", "/api/admin/uploads?kind=unused", nil, 200, csrf)
 			if strings.Contains(string(report), uploaded.Filename) != want {
 				t.Fatalf("未引用图片筛选有误: %s", report)
 			}
 		}
+		assertUnused(true)
+		request(admin, "PUT", "/api/admin/timeline", timelinePage{Entries: []timelineEntry{{Period: "2024", Title: "测试", First: uploaded.URL}}}, 200, csrf)
+		assertUnused(false)
+		for query, want := range map[string]bool{"kind=timeline": true, "content_id=0": false, "": true} {
+			got := request(admin, "GET", "/api/admin/uploads?"+query, nil, 200, csrf)
+			if strings.Contains(string(got), uploaded.Filename) != want || (want && !strings.Contains(string(got), "\"timeline\":true")) {
+				t.Fatalf("时间线分类 %s: %s", query, got)
+			}
+		}
+		request(admin, "PUT", "/api/admin/timeline", timelinePage{Entries: []timelineEntry{}}, 200, csrf)
 		assertUnused(true)
 		c := model.Content{Kind: "moment", Body: "短动态中文记录", Images: []string{uploaded.URL}, TechStack: []string{}, Status: "published"}
 		raw = request(admin, "POST", "/api/admin/contents", c, 201, csrf)
@@ -532,6 +569,37 @@ func TestIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		request(admin, "DELETE", fmt.Sprintf("/api/admin/uploads/%d", legacyID), nil, 200, csrf)
+	})
+	t.Run("手动压缩减少体积并更新胶卷引用", func(t *testing.T) {
+		img := image.NewNRGBA(image.Rect(0, 0, 160, 120))
+		for y := 0; y < 120; y++ {
+			for x := 0; x < 160; x++ {
+				img.SetNRGBA(x, y, color.NRGBA{R: uint8(x * y), G: uint8(x*x + y), B: uint8(y*y + x), A: 255})
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		var u model.Upload
+		if err := json.Unmarshal(uploadFile(t, "压缩.png", buf.Bytes(), nil, 201), &u); err != nil {
+			t.Fatal(err)
+		}
+		request(admin, "PUT", "/api/admin/timeline", timelinePage{Entries: []timelineEntry{{Period: "2024", Title: "测试", First: u.URL}}}, 200, csrf)
+		path := fmt.Sprintf("/api/admin/uploads/%d/compress", u.ID)
+		request(visitor, "PUT", path, nil, 401, "")
+		var got model.Upload
+		if err := json.Unmarshal(request(admin, "PUT", path, nil, 200, csrf), &got); err != nil || got.Size >= u.Size || got.Width != 160 || got.Height != 120 || got.Revision != 1 || !got.Timeline {
+			t.Fatalf("压缩结果异常 %+v %v", got, err)
+		}
+		if !bytes.Contains(request(visitor, "GET", "/api/timeline", nil, 200, ""), []byte(got.URL)) {
+			t.Fatal("未更新引用")
+		}
+		if _, err := webp.Decode(bytes.NewReader(request(visitor, "GET", got.URL, nil, 200, ""))); err != nil {
+			t.Fatal(err)
+		}
+		request(admin, "PUT", "/api/admin/timeline", timelinePage{Entries: []timelineEntry{}}, 200, csrf)
+		request(admin, "DELETE", fmt.Sprintf("/api/admin/uploads/%d", u.ID), nil, 200, csrf)
 	})
 	t.Run("图片旋转持久保存尺寸和像素并更新全部引用及分类摘要", func(t *testing.T) {
 		img := image.NewNRGBA(image.Rect(0, 0, 3, 2))
@@ -833,6 +901,34 @@ func TestIntegration(t *testing.T) {
 		if reset.RepoOverrides.Name != nil || reset.RepoOverrides.Language != nil || reset.RepoName != "fixture-repo" {
 			t.Fatal("无法恢复 GitHub 信息")
 		}
+		oldClient["repo_source"] = "https://github.com/fixture/other.git"
+		oldClient["repo_sync_paused"] = true
+		request(admin, "PUT", path, oldClient, 200, csrf)
+		var switched model.Content
+		_ = json.Unmarshal(request(admin, "GET", path, nil, 200, csrf), &switched)
+		if !switched.RepoSyncPaused || switched.RepoFullName != "fixture/other" || switched.RepoName != "other" || switched.Title != edited.Title {
+			t.Fatalf("更改来源失败: %+v", switched)
+		}
+		if res, err := app.syncRepos(context.Background(), "scheduled"); err != nil || res.Updated != 0 {
+			t.Fatal("暂停后仍然同步", res, err)
+		}
+		oldClient["repo_source"] = "invalid"
+		request(admin, "PUT", path, oldClient, 400, csrf)
+		delete(oldClient, "repo_source")
+		oldClient["repo_sync_paused"] = false
+		request(admin, "PUT", path, oldClient, 200, csrf)
+		if res, err := app.syncRepos(context.Background(), "manual"); err != nil || res.Updated != 1 {
+			t.Fatal("恢复同步失败", res, err)
+		}
+		oldClient["repo_source"] = ""
+		request(admin, "PUT", path, oldClient, 200, csrf)
+		var cleared model.Content
+		_ = json.Unmarshal(request(admin, "GET", path, nil, 200, csrf), &cleared)
+		if cleared.RepoFullName != "" || cleared.RepoID != nil || cleared.RepoURL != "" {
+			t.Fatal("解除关联失败")
+		}
+		oldClient["repo_source"] = "fixture/fixture-repo"
+		request(admin, "PUT", path, oldClient, 200, csrf)
 		request(visitor, "GET", fmt.Sprintf("/api/contents/%d", id), nil, 404, "")
 	})
 	t.Run("手动作品仓库卡片及输入校验", func(t *testing.T) {

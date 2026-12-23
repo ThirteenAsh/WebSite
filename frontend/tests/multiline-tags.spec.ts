@@ -73,6 +73,28 @@ async function fixture(page: Page) {
   return state;
 }
 
+test("更换仓库来源并暂停和恢复同步", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/admin/projects/43");
+  const source = page.getByLabel("同步来源", { exact: true });
+  const toggle = page.getByRole("switch", { name: "GitHub 同步" });
+  await expect(toggle).toBeChecked();
+  await source.fill("another/new-project");
+  await toggle.uncheck();
+  await page.getByRole("button", { name: "保存并更新" }).click();
+  await expect.poll(() => state.saved.length).toBe(1);
+  expect(state.saved[0]).toMatchObject({
+    repo_source: "another/new-project",
+    repo_sync_paused: true,
+  });
+  await page.reload();
+  await expect(source).toHaveValue("another/new-project");
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await page.getByRole("button", { name: "保存并更新" }).click();
+  await expect.poll(() => state.saved[1]?.repo_sync_paused).toBe(false);
+});
+
 for (const kind of ["article", "project"] as const) {
   test(`${kind} 标记可每行输入多项，保存、重开、列表和详情按独立标签展示`, async ({
     page,

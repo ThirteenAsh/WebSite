@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { blankContent } from "../src/lib/types";
 
-test("工作台展示流量、切换周期、检查外链和确认清理", async ({ page }) => {
-  const deleted: string[] = [];
+test("工作台展示流量、切换周期和检查外链", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const article = {
@@ -84,17 +83,6 @@ test("工作台展示流量、切换周期、检查外链和确认清理", async
           },
           storage: true,
           latency: 2,
-          unused: deleted.length
-            ? []
-            : [
-                {
-                  id: 55,
-                  url: "/avatar.jpg",
-                  created_at: "2021-01-01",
-                  original_name: "old.jpg",
-                  size_bytes: 100,
-                },
-              ],
         },
       });
     if (path === "/api/admin/check-links")
@@ -111,7 +99,6 @@ test("工作台展示流量、切换周期、检查外链和确认清理", async
           ],
         },
       });
-    if (route.request().method() === "DELETE") deleted.push(path);
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto("/admin");
@@ -147,14 +134,7 @@ test("工作台展示流量、切换周期、检查外链和确认清理", async
   }
   await page.getByText("检查外链", { exact: true }).click();
   await expect(page.getByText("已失效 · 404")).toBeVisible();
-  await page.getByText("查看并清理图片").click();
-  await page.getByText("一键删除选中图片", { exact: false }).click();
-  await page.getByRole("button", { name: "取消", exact: true }).click();
-  expect(deleted).toEqual([]);
-  await page.getByText("一键删除选中图片", { exact: false }).click();
-  await page.getByRole("button", { name: "永久删除", exact: true }).click();
-  await expect(page.getByText("没有可清理的图片")).toBeVisible();
-  expect(deleted).toEqual(["/api/admin/uploads/55"]);
+  await expect(page.getByText("查看并清理图片")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

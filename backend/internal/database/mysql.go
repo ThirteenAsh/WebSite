@@ -93,6 +93,14 @@ func Migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='repo_sync_paused'").Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		if err := executeSchema(db, migrations.RepoSyncSchema); err != nil {
+			return err
+		}
+	}
 	return executeSchema(db, migrations.AnalyticsSchema)
 }
 

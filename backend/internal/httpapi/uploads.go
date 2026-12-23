@@ -32,14 +32,15 @@ const (
 var imageFilename = regexp.MustCompile(`^[0-9a-f]{64}\.(jpg|png|gif|webp)$`)
 var uploadKeyPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-const uploadColumns = "u.id,u.filename,u.original_name,u.mime_type,u.size_bytes,u.width,u.height,u.created_at,u.content_id,u.revision"
+const timelineReference = "EXISTS (SELECT 1 FROM settings s WHERE s.id=2 AND LOCATE(u.filename,CAST(s.payload AS CHAR))>0)"
+const uploadColumns = "u.id,u.filename,u.original_name,u.mime_type,u.size_bytes,u.width,u.height,u.created_at,u.content_id,u.revision," + timelineReference
 
 // 旧图和跨内容复用的图片也按实际引用出现在对应分类中。
 const uploadReference = `(LOCATE(u.filename,c.body)>0 OR LOCATE(u.filename,c.cover_url)>0 OR LOCATE(u.filename,CAST(c.images AS CHAR))>0 OR LOCATE(u.filename,c.summary)>0 OR LOCATE(u.filename,CONCAT(c.repo_url,c.docs_url,c.demo_url,c.release_url,IFNULL(CAST(c.repo_overrides AS CHAR),'')))>0)`
 
 func scanUpload(row interface{ Scan(...any) error }) (model.Upload, error) {
 	var u model.Upload
-	err := row.Scan(&u.ID, &u.Filename, &u.OriginalName, &u.MIME, &u.Size, &u.Width, &u.Height, &u.CreatedAt, &u.ContentID, &u.Revision)
+	err := row.Scan(&u.ID, &u.Filename, &u.OriginalName, &u.MIME, &u.Size, &u.Width, &u.Height, &u.CreatedAt, &u.ContentID, &u.Revision, &u.Timeline)
 	u.URL = "/uploads/" + u.Filename
 	if u.Revision > 0 {
 		u.URL += "?v=" + strconv.FormatInt(u.Revision, 10)
@@ -180,6 +181,10 @@ func (a *Server) listUploads(w http.ResponseWriter, r *http.Request) {
 	case "":
 		switch kind := r.URL.Query().Get("kind"); kind {
 		case "":
+		case "timeline":
+			where = timelineReference
+		case "unused":
+			where = "NOT EXISTS (SELECT 1 FROM contents c WHERE " + uploadReference + ") AND NOT EXISTS (SELECT 1 FROM settings s WHERE LOCATE(u.filename,CAST(s.payload AS CHAR))>0)"
 		case "article", "project", "moment":
 			where = "(u.content_id IN (SELECT id FROM contents WHERE kind=?) OR EXISTS (SELECT 1 FROM contents c WHERE c.kind=? AND " + uploadReference + "))"
 			args = append(args, kind, kind)
@@ -188,7 +193,7 @@ func (a *Server) listUploads(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "0":
-		where = "u.content_id IS NULL AND NOT EXISTS (SELECT 1 FROM contents c WHERE " + uploadReference + ")"
+		where = "u.content_id IS NULL AND NOT " + timelineReference + " AND NOT EXISTS (SELECT 1 FROM contents c WHERE " + uploadReference + ")"
 	default:
 		id, err := strconv.ParseInt(group, 10, 64)
 		if err != nil || id < 1 {

@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"os"
 	"time"
-
-	"thirteenash/internal/model"
 )
 
 type taskContent struct {
@@ -41,15 +39,6 @@ func (a *Server) tasks(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	unused := []model.Upload{}
-	rows, err = a.db.QueryContext(ctx, `SELECT `+uploadColumns+` FROM uploads u WHERE NOT EXISTS(SELECT 1 FROM contents c WHERE `+uploadReference+`) AND NOT EXISTS(SELECT 1 FROM settings WHERE LOCATE(u.filename,CAST(payload AS CHAR))>0) ORDER BY u.created_at`)
-	if err == nil {
-		err = scanRows(rows, func() error { item, e := scanUpload(rows); unused = append(unused, item); return e })
-	}
-	if err != nil {
-		serverError(w, err)
-		return
-	}
 	var raw string
 	var sync *syncResult
 	err = a.db.QueryRowContext(ctx, "SELECT state_value FROM app_state WHERE state_key='github_sync'").Scan(&raw)
@@ -60,5 +49,5 @@ func (a *Server) tasks(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	jsonResponse(w, 200, map[string]any{"drafts": drafts, "unused": unused, "sync": sync, "storage": storage, "latency": latency})
+	jsonResponse(w, 200, map[string]any{"drafts": drafts, "sync": sync, "storage": storage, "latency": latency})
 }

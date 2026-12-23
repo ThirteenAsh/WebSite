@@ -13,6 +13,11 @@ const props = defineProps<{
 const options = computed(() => {
   const common: { value: string; label: string }[] = [];
   if (props.all) common.push({ value: "", label: "全部图片" });
+  if (props.all)
+    common.push(
+      { value: "kind:timeline", label: "时间线" },
+      { value: "kind:unused", label: "未引用图片" },
+    );
   common.push({ value: "0", label: "未归类" });
   if (
     Number(scope.value) &&

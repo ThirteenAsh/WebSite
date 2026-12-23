@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { api, notify, errorMessage } from "../../lib/api";
 import { confirmAction, showError } from "../../lib/dialogs";
 import type { Upload } from "../../lib/types";
@@ -18,6 +18,9 @@ const selected = ref(new Map<number, Upload>());
 const newGroup = ref("0");
 const busy = ref(false);
 const rotatingId = ref(0);
+const compressing = ref(false);
+const unused = computed(() => scope.value === "kind:unused");
+watch(unused, () => selected.value.clear());
 const groups = computed(() => library.value?.groups || []);
 
 function groupName(id: number) {
@@ -110,14 +113,19 @@ async function copy(url: string) {
     void showError("复制失败，请打开大图后复制地址");
   }
 }
-async function rotate(image: Upload, direction: "left" | "right") {
+async function transform(
+  image: Upload,
+  direction: "left" | "right" | "compress",
+) {
   if (busy.value) return;
   busy.value = true;
+  compressing.value = direction === "compress";
   rotatingId.value = image.id;
+  const action = compressing.value ? "compress" : "rotate";
   try {
-    const updated = await api<Upload>(`/admin/uploads/${image.id}/rotate`, {
+    const updated = await api<Upload>(`/admin/uploads/${image.id}/${action}`, {
       method: "PUT",
-      body: JSON.stringify({ direction }),
+      body: compressing.value ? undefined : JSON.stringify({ direction }),
     });
     const result = library.value?.result;
     if (result)
@@ -125,13 +133,33 @@ async function rotate(image: Upload, direction: "left" | "right") {
         item.id === image.id ? updated : item,
       );
     if (selected.value.has(image.id)) selected.value.set(image.id, updated);
-    notify(`图片已向${direction === "left" ? "左" : "右"}旋转 90°`);
+    if (compressing.value) {
+      const saved = image.size_bytes - updated.size_bytes;
+      notify(
+        saved > 0
+          ? "压缩完成，节省 " + (saved / 1024).toFixed(1) + " KB"
+          : "没有更小的版本，已保留原图",
+      );
+    } else notify(`图片已向${direction === "left" ? "左" : "右"}旋转 90°`);
   } catch (e) {
-    void showError(errorMessage(e), "图片旋转未保存");
+    void showError(
+      errorMessage(e),
+      compressing.value ? "压缩失败" : "图片旋转未保存",
+    );
   } finally {
     rotatingId.value = 0;
     busy.value = false;
   }
+}
+async function compress(image: Upload) {
+  if (busy.value) return;
+  if (
+    await confirmAction(
+      "压缩将替换原文件，并更新已保存的图片引用。尺寸不变，JPEG 和 WebP 可能损失画质，文件没有变小时保留原图。",
+      { title: "压缩图片？", confirmText: "确认压缩" },
+    )
+  )
+    await transform(image, "compress");
 }
 </script>
 
@@ -140,7 +168,7 @@ async function rotate(image: Upload, direction: "left" | "right") {
     <div>
       <p class="eyebrow">PICTURES WORTH KEEPING</p>
       <h1>图片库<span class="heading-dot">.</span></h1>
-      <p>按文章、作品和日常查看图片，或按文件名查找。</p>
+      <p>按文章、作品、日常和时间线查看图片，或按文件名查找。</p>
     </div>
     <button type="button" class="btn primary" @click="picker?.open()">
       <Icon name="plus" :size="18" />批量上传
@@ -165,6 +193,15 @@ async function rotate(image: Upload, direction: "left" | "right") {
               ? "取消本页全选"
               : "全选本页"
           }}
+        </button>
+        <button
+          type="button"
+          class="btn secondary small"
+          :disabled="busy"
+          :aria-pressed="unused"
+          @click="scope = unused ? '' : 'kind:unused'"
+        >
+          {{ unused ? "返回全部图片" : "查找未引用图片" }}
         </button>
         <span role="status">已选 {{ selected.size }} 张</span>
         <template v-if="selected.size">
@@ -194,13 +231,16 @@ async function rotate(image: Upload, direction: "left" | "right") {
           </button>
         </template>
       </div>
+      <p v-if="unused" class="muted small-text">
+        仅检查已保存的站内引用。删除前请确认没有未保存的编辑或站外引用。
+      </p>
     </template>
     <template #actions="{ image }">
       <span
         v-if="rotatingId === image.id"
         role="status"
         class="muted small-text"
-        >正在旋转并保存…</span
+        >{{ compressing ? "正在压缩…" : "正在旋转并保存…" }}</span
       >
       <span
         v-if="image.content_id"
@@ -208,6 +248,7 @@ async function rotate(image: Upload, direction: "left" | "right") {
         :title="groupName(image.content_id)"
         >{{ groupName(image.content_id) }}</span
       >
+      <span v-if="image.timeline" class="media-card-group">时间线</span>
       <div class="media-actions">
         <input
           type="checkbox"
@@ -235,7 +276,7 @@ async function rotate(image: Upload, direction: "left" | "right") {
           :disabled="busy"
           :aria-label="`向左旋转 ${image.original_name}`"
           title="向左旋转 90°"
-          @click="rotate(image, 'left')"
+          @click="transform(image, 'left')"
         >
           <Icon name="rotate-left" :size="16" />
         </button>
@@ -245,12 +286,20 @@ async function rotate(image: Upload, direction: "left" | "right") {
           :disabled="busy"
           :aria-label="`向右旋转 ${image.original_name}`"
           title="向右旋转 90°"
-          @click="rotate(image, 'right')"
+          @click="transform(image, 'right')"
         >
           <Icon name="rotate-right" :size="16" />
         </button>
-        <button type="button" class="text-link" @click="copy(image.url)">
-          <Icon name="link" :size="15" />复制地址
+        <button
+          type="button"
+          class="text-link"
+          :disabled="busy || image.mime_type === 'image/gif'"
+          :aria-label="'压缩 ' + image.original_name"
+          @click="compress(image)"
+        >
+          压缩
+        </button>
+        <button type="button" class="text-link" @click="copy(image.url)">复制地址
         </button>
         <button
           type="button"
@@ -258,7 +307,7 @@ async function rotate(image: Upload, direction: "left" | "right") {
           :disabled="busy"
           @click="remove([image])"
         >
-          <Icon name="trash" :size="15" />删除
+          <Icon name="trash" :size="15" />
         </button>
       </div>
     </template>

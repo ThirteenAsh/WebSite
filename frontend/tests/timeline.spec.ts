@@ -1,6 +1,97 @@
 import { test, expect } from "@playwright/test";
 import type { TimelineEntry } from "../src/lib/types";
 
+test("下滑聚拢照片和文字，纸飞机沿虚线往返", async ({ page }) => {
+  await page.route("**/api/**", (route) =>
+    route.fulfill({
+      json: {
+        settings: { name: "ThirteenAsh" },
+        entries: Array.from({ length: 4 }, (_, i) => ({
+          period: String(2020 + i),
+          title: "记忆",
+          body: "时光",
+          first: "/timeline/night.svg",
+          second: "/timeline/kite.svg",
+        })),
+      },
+    }),
+  );
+  await page.goto("/timeline");
+  const photos = page.locator(".photos").first();
+  const story = page.locator(".story").first();
+  await expect(photos.locator("img").first()).toHaveCSS("opacity", "0");
+  await photos.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await expect(photos.locator("img").first()).toHaveCSS("opacity", "1");
+  await expect(story.locator("h2")).toHaveCSS("opacity", "1");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    const trail = page.locator(".trail").first();
+    const plane = trail.locator(".plane");
+    const scroll = async (top: number) =>
+      trail.evaluate(
+        (el, t) =>
+          window.scrollBy({
+            top: el.getBoundingClientRect().top - t,
+            behavior: "instant",
+          }),
+        top,
+      );
+    const x = () => plane.evaluate((el) => el.getBoundingClientRect().x);
+    await scroll(670);
+    await expect.poll(x).toBeGreaterThan(width * 0.6);
+    await scroll(170);
+    await expect.poll(x).toBeLessThan(width * 0.4);
+    await scroll(670);
+    await expect.poll(x).toBeGreaterThan(width * 0.6);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator(".plane").first()).toBeHidden();
+});
+
+test("等待配置后显示标题，触发前已加载胶卷照片", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/**", async (route) => {
+    if (!route.request().url().endsWith("/timeline"))
+      return route.fulfill({ json: { settings: { name: "ThirteenAsh" } } });
+    await gate;
+    return route.fulfill({
+      json: {
+        titleFirst: "CUSTOM",
+        titleSecond: "STORY",
+        filmEnabled: true,
+        entries: [
+          { first: "/timeline/kite.svg", second: "/timeline/night.svg" },
+        ],
+      },
+    });
+  });
+  await page.goto("/timeline");
+  await expect(page.getByText("正在读取时间线…")).toBeAttached();
+  await expect(page.locator(".intro h1")).toHaveCount(0);
+  release();
+  await expect(page.locator(".intro h1 span")).toHaveText(["CUSTOM", "STORY"]);
+  await expect
+    .poll(() =>
+      page
+        .locator(".film-frame img")
+        .evaluateAll(
+          (nodes) =>
+            new Set(
+              nodes
+                .filter((el) => (el as HTMLImageElement).naturalWidth > 0)
+                .map((el) => el.getAttribute("src")),
+            ).size,
+        ),
+    )
+    .toBe(2);
+  await expect(page.locator(".intro")).not.toHaveClass(/active/);
+});
+
 test("手机尾部彩带仅随滚动移动，循环接缝连续且不产生横向滚动", async ({
   page,
 }) => {

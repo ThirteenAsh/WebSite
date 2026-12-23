@@ -134,7 +134,6 @@ onBeforeRouteLeave(
       <div>
         <p class="eyebrow">TIMELINE</p>
         <h1>时间线管理</h1>
-        <p>拖动左侧记录调整顺序，保存后公开生效。</p>
       </div>
       <button class="btn primary" :disabled="busy || !!error">
         保存时间线
