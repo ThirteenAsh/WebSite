@@ -23,3 +23,6 @@ var AnalyticsSchema string
 
 //go:embed 007_repo_sync.sql
 var RepoSyncSchema string
+
+//go:embed 008_hidden_articles.sql
+var HiddenArticlesSchema string

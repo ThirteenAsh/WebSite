@@ -164,7 +164,7 @@ test("未保存修改的离开提醒可继续编辑，也可确认放弃", async
   const state = await adminFixture(page);
   await page.goto("/admin/projects/1");
   await page.locator(".title-input").fill("未保存的新标题");
-  await page.getByRole("link", { name: "返回作品管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("还有未保存的修改");
   await dialog.press("Control+s");
@@ -173,7 +173,7 @@ test("未保存修改的离开提醒可继续编辑，也可确认放弃", async
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/admin\/projects\/1$/);
   await expect(page.locator(".title-input")).toHaveValue("未保存的新标题");
-  await page.getByRole("link", { name: "返回作品管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await dialog
     .getByRole("button", { name: "放弃修改并离开", exact: true })
     .click();

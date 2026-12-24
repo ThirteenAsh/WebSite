@@ -21,7 +21,7 @@ const title = computed(
   () =>
     ({
       projects: "我的开源项目，欢迎来看",
-      articles: "这里有一些碎碎念",
+      articles: "这里有一些分享",
       search: "想找些什么呢？",
     })[props.mode],
 );

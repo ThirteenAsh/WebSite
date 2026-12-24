@@ -166,12 +166,12 @@ onBeforeUnmount(() => {
   <div v-if="loading" class="loading-panel">正在打开日常…</div>
   <div v-else-if="error" class="error-panel" role="alert">
     {{ error }} <button class="text-link" @click="load">重试</button>
-    <AdminBackLink to="/admin/moments" label="日常管理" />
+    <AdminBackLink to="/admin/moments" />
   </div>
   <div v-else class="moment-editor-page">
     <div class="editor-heading">
       <div>
-        <AdminBackLink to="/admin/moments" label="日常管理" />
+        <AdminBackLink to="/admin/moments" />
         <h1>{{ content.id ? "编辑日常" : "今天，想分享什么？" }}</h1>
         <span class="muted small-text">{{
           dirty

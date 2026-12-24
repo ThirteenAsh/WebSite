@@ -20,10 +20,13 @@ const props = defineProps<{ section: "projects" | "articles" | "moments" }>();
 const isProject = computed(() => props.section === "projects");
 const isMoment = computed(() => props.section === "moments");
 const hasStatusTabs = computed(() => !isProject.value);
-const statusTabs = [
+const statusTabs = computed(() => [
   { value: "published", label: "已发布" },
+  ...(props.section === "articles"
+    ? [{ value: "hidden", label: "已隐藏" }]
+    : []),
   { value: "draft", label: "草稿箱" },
-];
+]);
 const listPath = computed(() =>
   isProject.value
     ? "/admin/projects"
@@ -38,8 +41,10 @@ const route = useRoute(),
   loading = ref(false),
   error = ref(""),
   busy = ref(0);
-const activeStatus = computed(() =>
-  route.query.status === "draft" ? "draft" : "published",
+const activeStatus = computed(
+  () =>
+    statusTabs.value.find((tab) => tab.value === route.query.status)?.value ??
+    "published",
 );
 const isGitHub = computed(
   () => isProject.value && route.query.view === "github",
@@ -76,6 +81,10 @@ async function load() {
     page: String(route.query.page || 1),
     limit: "15",
   });
+  if (props.section === "articles" && status.value !== "draft") {
+    params.set("status", "published");
+    params.set("hidden", status.value === "hidden" ? "1" : "0");
+  }
   if (isProject.value && route.query.featured === "1")
     params.set("featured", "1");
   try {
@@ -186,17 +195,26 @@ async function moveProject(from: number, to: number) {
       focused.focus();
   }
 }
-async function toggle(c: Content) {
+async function toggle(c: Content, field: "status" | "hidden" = "status") {
   if (locked.value) return;
   busy.value = c.id;
   try {
     const full = await api<Content>(`/admin/contents/${c.id}`);
-    full.status = c.status === "published" ? "draft" : "published";
+    if (field === "hidden") full.hidden = !c.hidden;
+    else full.status = c.status === "published" ? "draft" : "published";
     await api(`/admin/contents/${c.id}`, {
       method: "PUT",
       body: JSON.stringify(full),
     });
-    notify(full.status === "published" ? "已发布" : "已撤回为草稿");
+    notify(
+      field === "hidden"
+        ? full.hidden
+          ? "文章已隐藏"
+          : "文章已恢复展示"
+        : full.status === "published"
+          ? "已发布"
+          : "已撤回为草稿",
+    );
     await refreshList();
   } catch (e) {
     void showError(errorMessage(e));
@@ -336,7 +354,7 @@ async function remove(c: Content) {
         path: listPath,
         query: {
           q: route.query.q,
-          status: tab.value === 'draft' ? 'draft' : undefined,
+          status: tab.value === 'published' ? undefined : tab.value,
         },
       }"
       :aria-current="activeStatus === tab.value ? 'page' : undefined"
@@ -369,7 +387,11 @@ async function remove(c: Content) {
           />
           <button type="submit" class="btn secondary">搜索</button>
         </form>
-        <p v-if="isProject && savingOrder" class="project-order-hint" role="status">
+        <p
+          v-if="isProject && savingOrder"
+          class="project-order-hint"
+          role="status"
+        >
           正在保存作品顺序…
         </p>
         <div v-if="loading" class="loading-panel">正在读取内容…</div>
@@ -386,7 +408,9 @@ async function remove(c: Content) {
               hasStatusTabs && !query
                 ? activeStatus === "draft"
                   ? "草稿箱还是空的，未发布的内容会保存在这里。"
-                  : "还没有已发布的内容。"
+                  : activeStatus === "hidden"
+                    ? "还没有隐藏的文章。"
+                    : "还没有已发布的内容。"
                 : "还没有符合条件的内容。"
             }}
           </p>
@@ -475,7 +499,11 @@ async function remove(c: Content) {
                 </td>
                 <td class="record-status">
                   <span class="status-badge" :class="c.status">{{
-                    c.status === "published" ? "已发布" : "草稿"
+                    c.status === "published"
+                      ? c.hidden
+                        ? "已隐藏"
+                        : "已发布"
+                      : "草稿"
                   }}</span>
                 </td>
                 <td class="mono">
@@ -493,6 +521,13 @@ async function remove(c: Content) {
                       target="_blank"
                       class="text-link"
                       >查看</RouterLink
+                    ><button
+                      v-if="c.kind === 'article' && c.status === 'published'"
+                      class="text-link visibility-action"
+                      :disabled="locked"
+                      @click="toggle(c, 'hidden')"
+                    >
+                      {{ c.hidden ? "取消隐藏" : "隐藏" }}</button
                     ><button
                       v-if="isProject"
                       class="text-link featured-action"
@@ -731,6 +766,9 @@ async function remove(c: Content) {
   }
   .row-actions .text-link {
     padding: 6px 2px;
+  }
+  .row-actions:has(.visibility-action) {
+    grid-template-columns: 1fr 1fr auto 1fr 1fr;
   }
   .project-order-table .row-actions {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -38,6 +38,7 @@ type Content struct {
 	Images          []string      `json:"images"`
 	TechStack       []string      `json:"tech_stack"`
 	Status          string        `json:"status"`
+	Hidden          bool          `json:"hidden"`
 	Featured        bool          `json:"featured"`
 	SortOrder       int           `json:"sort_order"`
 	RepoSyncPaused  bool          `json:"repo_sync_paused"`

@@ -194,9 +194,6 @@ onMounted(load);
               maxlength="1000"
           /></label>
         </div>
-        <p class="muted small-text">
-          关闭显示会保留备案号和链接，再开启即可恢复；修改后请保存设置。
-        </p>
       </section>
       <section class="admin-panel settings-panel">
         <h2>GitHub 关联</h2>

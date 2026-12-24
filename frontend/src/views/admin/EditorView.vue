@@ -59,7 +59,6 @@ const isProject = computed(() => route.meta.section === "projects");
 const listPath = computed(() =>
   isProject.value ? "/admin/projects" : "/admin/contents",
 );
-const listLabel = computed(() => (isProject.value ? "作品管理" : "文章管理"));
 function navigateEditorTab(event: KeyboardEvent) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
@@ -248,12 +247,12 @@ onBeforeRouteUpdate((to, from) => {
   <div v-if="loading" class="loading-panel">正在打开编辑器…</div>
   <div v-else-if="error" class="error-panel" role="alert">
     {{ error }} <button class="text-link" @click="load">重试</button
-    ><AdminBackLink :to="listPath" :label="listLabel" />
+    ><AdminBackLink :to="listPath" />
   </div>
   <template v-else
     ><div class="editor-heading content-editor-heading">
       <div>
-        <AdminBackLink :to="listPath" :label="listLabel" />
+        <AdminBackLink :to="listPath" />
         <h1>
           {{
             isProject
@@ -496,10 +495,14 @@ onBeforeRouteUpdate((to, from) => {
           <p class="muted small-text">
             {{
               content.status === "published"
-                ? "内容已经公开，保存后立即更新。"
-                : "草稿仅在后台可见，发布后才会出现在个人空间。"
+                ? "内容已发布，保存后立即更新。"
+                : "草稿仅在后台可见。"
             }}
           </p>
+          <label v-if="!isProject" class="checkbox-label">
+            <input type="checkbox" v-model="content.hidden" :disabled="busy" />
+            隐藏文章（发布后仅通过链接访问）
+          </label>
           <PublishedAtField
             v-if="!isProject"
             v-model="content.published_at"

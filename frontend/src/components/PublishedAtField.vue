@@ -25,9 +25,6 @@ const localTime = computed({
       :disabled="disabled"
       aria-label="发布时间"
     />
-    <small class="muted"
-      >仅影响显示和排序。留空沿用原时间，首次发布时自动填写。</small
-    >
   </label>
 </template>
 <style scoped>

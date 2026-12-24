@@ -24,6 +24,7 @@ type contentInput struct {
 	Images         []string             `json:"images"`
 	TechStack      []string             `json:"tech_stack"`
 	Status         string               `json:"status"`
+	Hidden         bool                 `json:"hidden"`
 	Featured       bool                 `json:"featured"`
 	SortOrder      int                  `json:"sort_order"`
 	DemoURL        string               `json:"demo_url"`
@@ -35,6 +36,7 @@ type contentInput struct {
 
 func (v contentInput) content() model.Content {
 	c := model.Content{Kind: v.Kind, Label: v.Label, Title: v.Title, Summary: v.Summary, Body: v.Body, CoverURL: v.CoverURL, Images: v.Images, TechStack: v.TechStack, Status: v.Status, Featured: v.Featured, SortOrder: v.SortOrder, DemoURL: v.DemoURL, DocsURL: v.DocsURL, ReleaseURL: v.ReleaseURL}
+	c.Hidden = v.Kind == "article" && v.Hidden
 	if v.PublishedAt != nil && (v.Kind == "article" || v.Kind == "moment") {
 		published := v.PublishedAt.UTC()
 		c.PublishedAt = &published

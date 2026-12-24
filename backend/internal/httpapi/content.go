@@ -22,7 +22,7 @@ func (a *Server) publicSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var projects, articles, moments int
-	e = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(kind='project'),0),COALESCE(SUM(kind='article'),0),COALESCE(SUM(kind='moment'),0) FROM contents WHERE status='published'`).Scan(&projects, &articles, &moments)
+	e = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(kind='project'),0),COALESCE(SUM(kind='article'),0),COALESCE(SUM(kind='moment'),0) FROM contents WHERE status='published' AND hidden=0`).Scan(&projects, &articles, &moments)
 	if e != nil {
 		serverError(w, e)
 		return
@@ -36,12 +36,18 @@ func (a *Server) listContents(w http.ResponseWriter, r *http.Request, admin bool
 	where := []string{"1=1"}
 	args := []any{}
 	if !admin {
-		where = append(where, "status='published'")
+		where = append(where, "status='published'", "hidden=0")
 	} else if status := r.URL.Query().Get("status"); status != "" {
 		where = append(where, "status=?")
 		args = append(args, status)
 	}
 	if kind := r.URL.Query().Get("kind"); kind != "" {
+		if admin && kind == "article" {
+			if hidden := r.URL.Query().Get("hidden"); hidden == "0" || hidden == "1" {
+				where = append(where, "hidden=?")
+				args = append(args, hidden == "1")
+			}
+		}
 		if kind == "writing" {
 			where = append(where, "kind IN ('article','moment')")
 		} else {
@@ -273,7 +279,7 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 	images, _ := json.Marshal(c.Images)
 	stack, _ := json.Marshal(c.TechStack)
 	overrides, _ := json.Marshal(c.RepoOverrides)
-	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,cover_url=?,images=?,tech_stack=?,status=?,featured=?,sort_order=?,demo_url=?,docs_url=?,release_url=?,published_at=?,repo_overrides=IF(?, ?, repo_overrides) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, stack, c.Status, c.Featured, c.SortOrder, c.DemoURL, c.DocsURL, c.ReleaseURL, published, input.RepoOverrides != nil, overrides, id)
+	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,cover_url=?,images=?,tech_stack=?,status=?,hidden=?,featured=?,sort_order=?,demo_url=?,docs_url=?,release_url=?,published_at=?,repo_overrides=IF(?, ?, repo_overrides) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, stack, c.Status, c.Hidden, c.Featured, c.SortOrder, c.DemoURL, c.DocsURL, c.ReleaseURL, published, input.RepoOverrides != nil, overrides, id)
 	if e != nil {
 		serverError(w, e)
 		return

@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { session, errorMessage } from "../../lib/api";
 import { showError } from "../../lib/dialogs";
+import AdminBackLink from "../../components/AdminBackLink.vue";
 import Icon from "../../components/Icon.vue";
 const route = useRoute(),
   router = useRouter(),
@@ -53,9 +54,7 @@ async function login(event: SubmitEvent) {
 </script>
 <template>
   <main class="login-page">
-    <RouterLink to="/" class="text-link login-back"
-      ><Icon name="back" :size="17" />返回个人空间</RouterLink
-    >
+    <AdminBackLink to="/" class="login-back" />
     <section class="login-card paper-card">
       <span class="login-mark"><Icon name="code" :size="32" /></span>
       <p class="eyebrow">A SMALL SPACE, BIG IDEAS</p>

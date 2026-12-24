@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import BackArrowIcon from "./BackArrowIcon.vue";
 
-defineProps<{ to: string; label: string }>();
+import { useRouter } from "vue-router";
+
+const props = defineProps<{ to: string }>();
+const router = useRouter();
+function goBack() {
+  if (window.history.state?.back) router.back();
+  else void router.replace(props.to);
+}
 </script>
 
 <template>
-  <RouterLink :to="to" class="admin-back-link">
+  <button type="button" class="admin-back-link" @click="goBack">
     <span class="admin-back-icon" aria-hidden="true">
       <BackArrowIcon />
     </span>
-    <span>返回{{ label }}</span>
-  </RouterLink>
+    <span>返回上一页</span>
+  </button>
 </template>
 
 <style scoped>
 .admin-back-link {
+  border: 0;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   gap: 11px;

@@ -17,6 +17,7 @@ export interface Content {
   images: string[];
   tech_stack: string[];
   status: "draft" | "published";
+  hidden: boolean;
   featured: boolean;
   sort_order: number;
   repo_sync_paused?: boolean;
@@ -161,6 +162,7 @@ export function blankContent(kind: Content["kind"] = "article"): Content {
     images: [],
     tech_stack: [],
     status: "draft",
+    hidden: false,
     featured: false,
     sort_order: 0,
     repo_id: null,

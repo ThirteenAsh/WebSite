@@ -20,6 +20,18 @@ async function fixture(page: Page) {
       return route.fulfill({
         json: { username: "tester", csrf_token: "fixture" },
       });
+    if (path === "/api/admin/contents") {
+      const params = new URL(route.request().url()).searchParams;
+      const items = [state.article].filter(
+        (article) =>
+          article.status === params.get("status") &&
+          (article.status === "draft" ||
+            params.get("hidden") === (article.hidden ? "1" : "0")),
+      );
+      return route.fulfill({
+        json: { items, total: items.length, page: 1, pages: items.length },
+      });
+    }
     if (path === "/api/admin/contents/42") {
       if (route.request().method() === "PUT") {
         state.article = route.request().postDataJSON();
@@ -177,7 +189,7 @@ test("新文章可查看空预览，预览不触发修改提醒，作品编辑�
   });
   await toggle.click();
   await expect(page.locator(".preview-placeholder")).toBeVisible();
-  await page.getByRole("link", { name: "返回文章管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/contents$/);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await page.goto("/admin/contents/42");
@@ -185,11 +197,11 @@ test("新文章可查看空预览，预览不触发修改提醒，作品编辑�
     .getByRole("textbox", { name: "Markdown 正文", exact: true })
     .fill("未保存的正文");
   await toggle.click();
-  await page.getByRole("link", { name: "返回文章管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await page.getByRole("button", { name: "继续编辑", exact: true }).click();
   await expect(toggle).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".preview-body")).toContainText("未保存的正文");
-  await page.getByRole("link", { name: "返回文章管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await page
     .getByRole("button", { name: "放弃修改并离开", exact: true })
     .click();
@@ -373,4 +385,26 @@ test("正文右下角可拖动调整高度，切换预览后保留大小和文�
   expect(await source.evaluate((el) => el.offsetHeight)).toBe(780);
   expect(state.saved).toEqual([]);
   expect(state.errors).toEqual([]);
+});
+
+test("隐藏文章后从编辑页返回原搜索结果，可取消隐藏", async ({ page }) => {
+  const state = await fixture(page);
+  state.article.status = "published";
+  await page.goto("/admin/contents?q=42");
+  await page.getByRole("button", { name: "隐藏", exact: true }).click();
+  await expect(page.locator(".empty-panel")).toBeVisible();
+  expect(state.article.hidden).toBe(true);
+  const hiddenTab = page.getByRole("link", { name: "已隐藏", exact: true });
+  await hiddenTab.click();
+  await expect(hiddenTab).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".record-status")).toHaveText("已隐藏");
+  await page.getByRole("link", { name: "编辑", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: /隐藏文章/ })).toBeChecked();
+  await page.getByRole("button", { name: "返回上一页" }).click();
+  await expect(page).toHaveURL(/\/admin\/contents\?q=42&status=hidden$/);
+  await page.getByRole("button", { name: "取消隐藏" }).click();
+  await expect(page.locator(".empty-panel")).toBeVisible();
+  expect(state.article.hidden).toBe(false);
+  await page.getByRole("link", { name: "已发布", exact: true }).click();
+  await expect(page.locator(".record-status")).toHaveText("已发布");
 });

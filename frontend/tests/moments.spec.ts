@@ -404,7 +404,7 @@ test("批量上传、九张上限、空内容校验、失败保留及离开提�
   await expect(page.getByLabel("Markdown 配文")).toHaveValue(
     "失败后保留的配文",
   );
-  await page.getByRole("link", { name: "返回日常管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await expect(
     page.getByRole("alertdialog", { name: "离开编辑器？" }),
   ).toBeVisible();
@@ -413,7 +413,7 @@ test("批量上传、九张上限、空内容校验、失败保留及离开提�
   state.failSave = false;
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(page.getByText("修改已保存", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "返回日常管理", exact: true }).click();
+  await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/moments$/);
   await page
     .getByRole("navigation", { name: "发布状态", exact: true })

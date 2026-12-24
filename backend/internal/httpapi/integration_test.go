@@ -262,6 +262,29 @@ func TestIntegration(t *testing.T) {
 		if !strings.Contains(string(raw), "中文检索") {
 			t.Fatal("正文丢失")
 		}
+		adminPath := fmt.Sprintf("/api/admin/contents/%d", contentID)
+		c.Hidden = true
+		request(admin, "PUT", adminPath, c, 200, csrf)
+		request(visitor, "GET", path, nil, 200, "")
+		raw = request(visitor, "GET", "/api/contents?kind=writing&preview=1&q=中文检索", nil, 200, "")
+		if !strings.Contains(string(raw), `"total":0`) {
+			t.Fatalf("隐藏文章仍在公开列表中: %s", raw)
+		}
+		listPath := "/api/admin/contents?kind=article&status=published&q=中文检索&hidden="
+		raw = request(admin, "GET", listPath+"0", nil, 200, csrf)
+		if !strings.Contains(string(raw), `"total":0`) {
+			t.Fatalf("已发布分类包含隐藏文章: %s", raw)
+		}
+		raw = request(admin, "GET", listPath+"1", nil, 200, csrf)
+		if !strings.Contains(string(raw), `"hidden":true`) {
+			t.Fatalf("后台未显示隐藏文章: %s", raw)
+		}
+		c.Hidden = false
+		request(admin, "PUT", adminPath, c, 200, csrf)
+		raw = request(admin, "GET", listPath+"1", nil, 200, csrf)
+		if !strings.Contains(string(raw), `"total":0`) {
+			t.Fatalf("取消隐藏后文章仍在隐藏分类: %s", raw)
+		}
 		for _, q := range []string{"中文检索", "100%25"} {
 			raw = request(visitor, "GET", "/api/contents?q="+q, nil, 200, "")
 			if !strings.Contains(string(raw), `"total":1`) {
