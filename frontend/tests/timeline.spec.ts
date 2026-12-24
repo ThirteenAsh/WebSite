@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { TimelineEntry } from "../src/lib/types";
 
-test("下滑聚拢照片和文字，纸飞机沿虚线往返", async ({ page }) => {
+test("文字保持静止，照片随滚动聚拢，纸飞机沿虚线往返", async ({ page }) => {
   await page.route("**/api/**", (route) =>
     route.fulfill({
       json: {
@@ -20,11 +20,16 @@ test("下滑聚拢照片和文字，纸飞机沿虚线往返", async ({ page }) 
   const photos = page.locator(".photos").first();
   const story = page.locator(".story").first();
   await expect(photos.locator("img").first()).toHaveCSS("opacity", "0");
+  for (const tag of ["h2", "h3", "p"]) {
+    const text = story.locator(tag);
+    await expect(text).toHaveCSS("opacity", "1");
+    await expect(text).toHaveCSS("translate", "none");
+    await expect(text).toHaveCSS("transition-duration", "0s");
+  }
   await photos.evaluate((el) =>
     el.scrollIntoView({ block: "center", behavior: "instant" }),
   );
   await expect(photos.locator("img").first()).toHaveCSS("opacity", "1");
-  await expect(story.locator("h2")).toHaveCSS("opacity", "1");
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 820 });
     const trail = page.locator(".trail").first();

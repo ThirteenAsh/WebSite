@@ -72,7 +72,7 @@ watch(
       { rootMargin: "120px 0px" },
     );
     root
-      .querySelectorAll<HTMLElement>(".story,.photos,.trail")
+      .querySelectorAll<HTMLElement>(".photos,.trail")
       .forEach((el) => {
         const path = el.querySelector("path"),
           plane = el.querySelector("g");
@@ -319,23 +319,6 @@ p {
   }
   .photos img:only-child {
     translate: 0 calc(-42% * var(--away, 1));
-  }
-  .story > * {
-    opacity: calc(1 - var(--away, 1));
-    transition:
-      translate 0.55s cubic-bezier(0.16, 0.85, 0.2, 1),
-      opacity 0.3s;
-  }
-  .story h2 {
-    translate: calc(-24% * var(--away, 1)) calc(-36px * var(--away, 1));
-  }
-  .story h3 {
-    translate: calc(22% * var(--away, 1)) 0;
-    transition-duration: 0.62s, 0.32s;
-  }
-  .story p {
-    translate: 0 calc(50px * var(--away, 1));
-    transition-duration: 0.7s, 0.36s;
   }
 }
 @media (prefers-reduced-motion: reduce) {
