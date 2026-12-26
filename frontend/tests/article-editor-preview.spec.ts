@@ -6,6 +6,7 @@ async function fixture(page: Page) {
     article: {
       ...blankContent("article"),
       id: 42,
+      article_code: "aG5km_Dq8Lx3-9Fp2",
       title: "文章预览验收",
       body: "## 预览标题\n\n**加粗文字**\n\n| 项目 | 状态 |\n| --- | --- |\n| 预览 | 正常 |\n\n<script>window.unsafe = true</script>",
       images: ["/avatar.jpg"],
@@ -144,14 +145,14 @@ test("中文标点后紧接汉字时，文章详情和编辑预览都能正确�
   await page.route("**/api/visitor", (route) =>
     route.fulfill({ json: { ok: true } }),
   );
-  await page.route("**/api/contents/42", (route) =>
+  await page.route("**/api/contents/aG5km_Dq8Lx3-9Fp2", (route) =>
     route.fulfill({ json: state.article }),
   );
-  await page.route("**/api/contents/42/view", (route) =>
+  await page.route("**/api/contents/aG5km_Dq8Lx3-9Fp2/view", (route) =>
     route.fulfill({ json: { view_count: 1 } }),
   );
 
-  await page.goto("/articles/42");
+  await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
   const articleBody = page.locator(".detail-body .markdown");
   const expected = [
     "为什么打开另一个启动器，游戏不见了！",

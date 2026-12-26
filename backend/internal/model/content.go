@@ -27,6 +27,7 @@ type SiteSettings struct {
 }
 
 type Content struct {
+	ArticleCode     string        `json:"article_code,omitempty"`
 	ID              int64         `json:"id"`
 	Kind            string        `json:"kind"`
 	Label           string        `json:"label"`

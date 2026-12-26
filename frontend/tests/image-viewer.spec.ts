@@ -18,6 +18,7 @@ async function fixture(page: Page, articleBody = "文章里的几张配图。") 
   const article = {
     ...blankContent("article"),
     id: 42,
+    article_code: "aG5km_Dq8Lx3-9Fp2",
     title: "图片预览",
     status: "published",
     body: articleBody,
@@ -53,7 +54,7 @@ async function fixture(page: Page, articleBody = "文章里的几张配图。") 
           counts: { projects: 0, articles: 1, moments: 1, writings: 2 },
         },
       });
-    if (url.pathname === "/api/contents/42")
+    if (url.pathname === "/api/contents/aG5km_Dq8Lx3-9Fp2")
       return route.fulfill({ json: article });
     if (url.pathname === "/api/contents")
       return route.fulfill({
@@ -76,7 +77,7 @@ test.describe("触控焦点", () => {
     page,
   }) => {
     await fixture(page);
-    await page.goto("/articles/42");
+    await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
     const trigger = page.getByRole("button", {
       name: "查看第 1 张图片",
       exact: true,
@@ -103,7 +104,7 @@ test("文章正文图片可点击和键盘放大，带链接的图片保留链�
       "![第二张](/viewer-fixture/portrait.svg)\n\n" +
       "[![带链接的图片](/viewer-fixture/small.svg)](#target)",
   );
-  await page.goto("/articles/42");
+  await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
   const first = page.getByRole("button", { name: "查看图片：第一张" });
   const second = page.getByRole("button", { name: "查看图片：第二张" });
   const viewer = page.getByRole("dialog", { name: "图片预览" });
@@ -133,7 +134,7 @@ for (const variant of [
     name: "desktop",
     width: 1440,
     height: 1040,
-    path: "/articles/42",
+    path: "/articles/aG5km_Dq8Lx3-9Fp2",
     dark: false,
   },
   { name: "mobile", width: 390, height: 844, path: "/moments", dark: false },
@@ -141,7 +142,7 @@ for (const variant of [
     name: "landscape",
     width: 844,
     height: 390,
-    path: "/articles/42",
+    path: "/articles/aG5km_Dq8Lx3-9Fp2",
     dark: true,
   },
   {

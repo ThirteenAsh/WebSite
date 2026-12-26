@@ -332,7 +332,10 @@ test("Markdown 编辑、草稿隐藏、发布、搜索、点赞和撤回", async
     await page.getByRole("button", { name: "保存草稿", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/contents\/\d+$/);
     id = Number(page.url().split("/").pop());
-    await publicPage.goto(`/articles/${id}`);
+    const draft = await page.request.get(`/api/admin/contents/${id}`);
+    const code = (await draft.json()).article_code;
+    expect(code).toMatch(/^a[A-Za-z0-9_-]{16}$/);
+    await publicPage.goto(`/articles/${code}`);
     await expect(
       publicPage.getByRole("heading", { name: "这篇记录暂时不在这里。" }),
     ).toBeVisible();
@@ -351,6 +354,7 @@ test("Markdown 编辑、草稿隐藏、发布、搜索、点赞和撤回", async
     await publicPage.goto(`/search?q=${encodeURIComponent(marker)}`);
     await expect(publicPage.locator(".writing-card h3")).toHaveText(marker);
     await publicPage.locator(".writing-card .card-title").click();
+    await expect(publicPage).toHaveURL(new RegExp(`/articles/${code}$`));
     await expect(publicPage.locator(".detail-header h1")).toHaveText(marker);
     await expect(publicPage.locator(".detail-body table")).toBeVisible();
     await expect(publicPage.locator(".notebook-page")).toBeVisible();

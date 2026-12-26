@@ -7,6 +7,7 @@ async function fixture(page: Page) {
       {
         ...blankContent("article"),
         id: 42,
+        article_code: "aG5km_Dq8Lx3-9Fp2",
         title: "Linux 学习笔记",
         label: "Linux",
         body: "正文",
@@ -48,9 +49,11 @@ async function fixture(page: Page) {
           counts: { projects: 1, writings: 1 },
         },
       });
-    const detail = url.pathname.match(/^\/api\/(?:admin\/)?contents\/(\d+)$/);
+    const detail = url.pathname.match(
+      /^\/api\/(?:admin\/)?contents\/(\d+|aG5km_Dq8Lx3-9Fp2)$/,
+    );
     if (detail) {
-      const id = Number(detail[1]);
+      const id = detail[1] === "aG5km_Dq8Lx3-9Fp2" ? 42 : Number(detail[1]);
       if (request.method() === "PUT") {
         const next = request.postDataJSON() as Content;
         state.items = state.items.map((c) => (c.id === id ? next : c));
@@ -143,7 +146,9 @@ for (const kind of ["article", "project"] as const) {
           : ".project-card-top .badge",
       ),
     ).toHaveText(labels);
-    await page.goto(`${publicPath}/${id}`);
+    await page.goto(
+      `${publicPath}/${kind === "article" ? "aG5km_Dq8Lx3-9Fp2" : id}`,
+    );
     await expect(page.locator(".detail-meta .badge")).toHaveText(labels);
     if (kind === "project")
       await expect(page.locator(".repo-language")).toHaveText([

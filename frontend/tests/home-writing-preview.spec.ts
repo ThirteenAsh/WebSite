@@ -10,6 +10,7 @@ test("首页按发布顺序混排文章与日常，文章预览和列表详情�
     "\n\n正文结尾标记。";
   const article = {
     ...blankContent("article"),
+    article_code: "aG5km_Dq8Lx3-9Fp2",
     id: 900001,
     title: "一次从想法到实现的记录",
     summary: "这是单独填写的摘要，与正文开头不同。",
@@ -51,7 +52,7 @@ test("首页按发布顺序混排文章与日常，文章预览和列表详情�
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/view"))
       return route.fulfill({ json: { view_count: 1 } });
-    if (url.pathname === `/api/contents/${article.id}`)
+    if (url.pathname === `/api/contents/${article.article_code}`)
       return route.fulfill({ json: article });
     if (url.searchParams.get("kind") === "writing")
       homeQueries.push(url.search);

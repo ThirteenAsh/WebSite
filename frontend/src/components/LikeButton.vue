@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { api, ensureVisitor, notify, errorMessage } from "../lib/api";
-import type { Content } from "../lib/types";
+import { publicKey, type Content } from "../lib/types";
 import Icon from "./Icon.vue";
 const props = defineProps<{ content: Content }>();
 const emit = defineEmits<{ liked: [] }>();
@@ -21,7 +21,7 @@ async function toggle() {
   try {
     await ensureVisitor();
     const data = await api<{ liked: boolean; like_count: number }>(
-      `/contents/${props.content.id}/like`,
+      `/contents/${publicKey(props.content)}/like`,
       { method: "PUT", body: JSON.stringify({ liked: !liked.value }) },
     );
     liked.value = data.liked;

@@ -6,6 +6,7 @@ export interface RepoOverrides {
   updated_at?: string | null;
 }
 export interface Content {
+  article_code?: string;
   id: number;
   kind: "project" | "article" | "moment";
   label: string;
@@ -112,8 +113,11 @@ export interface SyncResult {
   errors: string[];
   trigger: string;
 }
-export const contentPath = (c: Pick<Content, "kind" | "id">) =>
-  `/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "articles"}/${c.id}`;
+type ContentLink = Pick<Content, "kind" | "id" | "article_code">;
+export const publicKey = (c: ContentLink) =>
+  c.kind === "article" ? c.article_code : c.id;
+export const contentPath = (c: ContentLink) =>
+  `/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "articles"}/${publicKey(c)}`;
 export const adminContentPath = (c: Pick<Content, "kind" | "id">) =>
   `/admin/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "contents"}/${c.id}`;
 export function repoDisplay(c: Content) {

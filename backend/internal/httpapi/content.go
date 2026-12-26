@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -128,16 +129,31 @@ func (a *Server) listContents(w http.ResponseWriter, r *http.Request, admin bool
 }
 func (a *Server) getPublic(w http.ResponseWriter, r *http.Request) { a.getContent(w, r, false) }
 func (a *Server) getAdmin(w http.ResponseWriter, r *http.Request)  { a.getContent(w, r, true) }
-func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) {
+
+var articleCodePattern = regexp.MustCompile(`^a[A-Za-z0-9_-]{16}$`)
+
+func contentLookup(w http.ResponseWriter, r *http.Request, admin bool) (string, any) {
+	key := r.PathValue("id")
+	if !admin && articleCodePattern.MatchString(key) {
+		return "article_code=? AND kind='article' AND status='published'", key
+	}
 	id, ok := contentID(w, r)
 	if !ok {
+		return "", nil
+	}
+	if admin {
+		return "id=?", id
+	}
+	return "id=? AND kind<>'article' AND status='published'", id
+}
+
+func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) {
+	where, key := contentLookup(w, r, admin)
+	if key == nil {
 		return
 	}
-	query := "SELECT " + repository.ContentColumns + " FROM contents WHERE id=?"
-	if !admin {
-		query += " AND status='published'"
-	}
-	c, e := repository.ScanContent(a.db.QueryRowContext(r.Context(), query, id))
+	query := "SELECT " + repository.ContentColumns + " FROM contents WHERE " + where
+	c, e := repository.ScanContent(a.db.QueryRowContext(r.Context(), query, key))
 	if errors.Is(e, sql.ErrNoRows) {
 		fail(w, 404, "内容不存在或尚未发布")
 		return
@@ -148,7 +164,7 @@ func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) 
 	}
 	if hash := visitorHash(r); hash != "" && !admin {
 		var n int
-		if e = a.db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM content_likes WHERE content_id=? AND visitor_hash=?", id, hash).Scan(&n); e != nil {
+		if e = a.db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM content_likes WHERE content_id=? AND visitor_hash=?", c.ID, hash).Scan(&n); e != nil {
 			serverError(w, e)
 			return
 		}
@@ -309,8 +325,8 @@ func (a *Server) deleteContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Server) recordView(w http.ResponseWriter, r *http.Request) {
-	id, ok := contentID(w, r)
-	if !ok {
+	where, key := contentLookup(w, r, false)
+	if key == nil {
 		return
 	}
 	hash := a.withVisitor(w, r)
@@ -320,8 +336,8 @@ func (a *Server) recordView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	var count int64
-	e = tx.QueryRowContext(r.Context(), "SELECT view_count FROM contents WHERE id=? AND status='published' FOR UPDATE", id).Scan(&count)
+	var id, count int64
+	e = tx.QueryRowContext(r.Context(), "SELECT id,view_count FROM contents WHERE "+where+" FOR UPDATE", key).Scan(&id, &count)
 	if errors.Is(e, sql.ErrNoRows) {
 		fail(w, 404, "内容不存在")
 		return
@@ -355,8 +371,8 @@ func (a *Server) recordView(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, map[string]any{"view_count": count, "counted": counted})
 }
 func (a *Server) setLike(w http.ResponseWriter, r *http.Request) {
-	id, ok := contentID(w, r)
-	if !ok {
+	where, key := contentLookup(w, r, false)
+	if key == nil {
 		return
 	}
 	var body struct {
@@ -376,8 +392,8 @@ func (a *Server) setLike(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	var count int64
-	e = tx.QueryRowContext(r.Context(), "SELECT like_count FROM contents WHERE id=? AND status='published' FOR UPDATE", id).Scan(&count)
+	var id, count int64
+	e = tx.QueryRowContext(r.Context(), "SELECT id,like_count FROM contents WHERE "+where+" FOR UPDATE", key).Scan(&id, &count)
 	if errors.Is(e, sql.ErrNoRows) {
 		fail(w, 404, "内容不存在")
 		return

@@ -162,7 +162,16 @@ func TestIntegration(t *testing.T) {
 		}
 		return raw
 	}
+	publicContentPath := func(id int64) string {
+		t.Helper()
+		var key string
+		if err := db.QueryRow("SELECT COALESCE(article_code,CAST(id AS CHAR)) FROM contents WHERE id=?", id).Scan(&key); err != nil {
+			t.Fatal(err)
+		}
+		return "/api/contents/" + key
+	}
 	var contentID int64
+	var articlePath string
 	t.Run("认证及跨站请求", func(t *testing.T) {
 		request(admin, "GET", "/api/admin/contents", nil, 401, "")
 		request(visitor, "PUT", "/api/admin/projects/order", map[string]any{"ids": []int64{1, 2}}, 401, "")
@@ -236,6 +245,42 @@ func TestIntegration(t *testing.T) {
 			request(admin, "DELETE", path, nil, 200, csrf)
 		}
 	})
+	t.Run("已发布文章升级后按短码唯一索引查询", func(t *testing.T) {
+		var saved struct{ ID int64 }
+		input := model.Content{Kind: "article", Title: "旧文章", Body: "升级测试", Status: "published", Hidden: true}
+		if err := json.Unmarshal(request(admin, "POST", "/api/admin/contents", input, 201, csrf), &saved); err != nil {
+			t.Fatal(err)
+		}
+		defer request(admin, "DELETE", fmt.Sprintf("/api/admin/contents/%d", saved.ID), nil, 200, csrf)
+		if _, err := db.Exec("ALTER TABLE contents DROP COLUMN article_code"); err != nil {
+			t.Fatal(err)
+		}
+		if err := database.Migrate(db); err != nil {
+			t.Fatal(err)
+		}
+		path := publicContentPath(saved.ID)
+		if err := database.Migrate(db); err != nil {
+			t.Fatal(err)
+		}
+		key := strings.TrimPrefix(path, "/api/contents/")
+		if !articleCodePattern.MatchString(key) || path != publicContentPath(saved.ID) {
+			t.Fatal("文章短码迁移异常")
+		}
+		request(visitor, "GET", path, nil, 200, "")
+		request(visitor, "GET", fmt.Sprintf("/api/contents/%d", saved.ID), nil, 404, "")
+		var plan string
+		if err := db.QueryRow("EXPLAIN FORMAT=JSON SELECT "+repository.ContentColumns+" FROM contents WHERE article_code=? AND kind='article' AND status='published'", key).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		var explain struct {
+			Query struct {
+				Table struct{ Key string } `json:"table"`
+			} `json:"query_block"`
+		}
+		if err := json.Unmarshal([]byte(plan), &explain); err != nil || explain.Query.Table.Key != "uq_contents_article_code" {
+			t.Fatalf("短码查询未使用唯一索引: %s", plan)
+		}
+	})
 	t.Run("草稿发布搜索和撤回", func(t *testing.T) {
 		c := model.Content{Kind: "article", Title: "集成验收技术笔记", Summary: "中文摘要", Body: "## 本文关键词\n\n中文检索和100%覆盖\n\n```go\nfmt.Println(42)\n```", Status: "draft", Images: []string{}, TechStack: []string{}}
 		// Vue 新建内容时系统日期为空；写入 DTO 必须忽略这些只读字段。
@@ -248,7 +293,8 @@ func TestIntegration(t *testing.T) {
 		var saved map[string]int64
 		_ = json.Unmarshal(raw, &saved)
 		contentID = saved["id"]
-		path := fmt.Sprintf("/api/contents/%d", contentID)
+		articlePath = publicContentPath(contentID)
+		path := articlePath
 		request(visitor, "GET", path, nil, 404, "")
 		request(visitor, "POST", path+"/view", nil, 404, "")
 		request(visitor, "PUT", path+"/like", map[string]bool{"liked": true}, 404, "")
@@ -263,6 +309,9 @@ func TestIntegration(t *testing.T) {
 			t.Fatal("正文丢失")
 		}
 		adminPath := fmt.Sprintf("/api/admin/contents/%d", contentID)
+		request(visitor, "GET", fmt.Sprintf("/api/contents/%d", contentID), nil, 404, "")
+		request(visitor, "POST", fmt.Sprintf("/api/contents/%d/view", contentID), nil, 404, "")
+		request(visitor, "PUT", fmt.Sprintf("/api/contents/%d/like", contentID), map[string]bool{"liked": true}, 404, "")
 		c.Hidden = true
 		request(admin, "PUT", adminPath, c, 200, csrf)
 		request(visitor, "GET", path, nil, 200, "")
@@ -329,7 +378,7 @@ func TestIntegration(t *testing.T) {
 			}
 		}
 		var detail model.Content
-		_ = json.Unmarshal(request(visitor, "GET", fmt.Sprintf("/api/contents/%d", saved.ID), nil, 200, ""), &detail)
+		_ = json.Unmarshal(request(visitor, "GET", publicContentPath(saved.ID), nil, 200, ""), &detail)
 		if detail.Body != c.Body {
 			t.Fatal("完整正文被截断")
 		}
@@ -344,7 +393,7 @@ func TestIntegration(t *testing.T) {
 		}
 		_ = json.Unmarshal(request(admin, "POST", "/api/admin/contents", c, 201, csrf), &saved)
 		adminPath := fmt.Sprintf("/api/admin/contents/%d", saved.ID)
-		publicPath := fmt.Sprintf("/api/contents/%d", saved.ID)
+		publicPath := publicContentPath(saved.ID)
 		defer request(admin, "DELETE", adminPath, nil, 200, csrf)
 		request(visitor, "GET", publicPath, nil, 404, "")
 		var list struct {
@@ -403,7 +452,7 @@ func TestIntegration(t *testing.T) {
 		request(visitor, "GET", publicPath, nil, 404, "")
 	})
 	t.Run("点赞幂等取消和并发", func(t *testing.T) {
-		path := fmt.Sprintf("/api/contents/%d/like", contentID)
+		path := articlePath + "/like"
 		request(visitor, "PUT", path, map[string]bool{"liked": true}, 200, "")
 		request(visitor, "PUT", path, map[string]bool{"liked": true}, 200, "")
 		var count int
@@ -442,7 +491,7 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 	t.Run("浏览30分钟去重及新访客", func(t *testing.T) {
-		path := fmt.Sprintf("/api/contents/%d/view", contentID)
+		path := articlePath + "/view"
 		request(visitor, "POST", path, nil, 200, "")
 		request(visitor, "POST", path, nil, 200, "")
 		var count int
@@ -469,7 +518,7 @@ func TestIntegration(t *testing.T) {
 		for range 2 {
 			request(visitor, "POST", "/api/traffic", map[string]any{"visit": v, "page": "article", "id": contentID}, 200, "")
 		}
-		likePath := fmt.Sprintf("/api/contents/%d/like", contentID)
+		likePath := articlePath + "/like"
 		request(visitor, "PUT", likePath, map[string]bool{"liked": false}, 200, "")
 		request(visitor, "PUT", likePath, map[string]bool{"liked": true}, 200, "")
 		request(visitor, "POST", "/api/traffic", map[string]any{"visit": v, "depth": 100, "seconds": 2, "liked": true}, 200, "")
@@ -965,7 +1014,7 @@ func TestIntegration(t *testing.T) {
 		_ = json.Unmarshal(raw, &saved)
 		path := fmt.Sprintf("/api/admin/contents/%d", saved.ID)
 		var public model.Content
-		_ = json.Unmarshal(request(visitor, "GET", fmt.Sprintf("/api/contents/%d", saved.ID), nil, 200, ""), &public)
+		_ = json.Unmarshal(request(visitor, "GET", publicContentPath(saved.ID), nil, 200, ""), &public)
 		if public.RepoOverrides.Name == nil || *public.RepoOverrides.Name != name || public.RepoFullName != "" {
 			t.Fatalf("手动卡片未保存或伪造同步来源: %+v", public)
 		}
@@ -1024,7 +1073,7 @@ func TestIntegration(t *testing.T) {
 				t.Fatal(e)
 			}
 			var fetched model.Content
-			if e := json.Unmarshal(request(visitor, "GET", fmt.Sprintf("/api/contents/%d", saved.ID), nil, 200, ""), &fetched); e != nil {
+			if e := json.Unmarshal(request(visitor, "GET", publicContentPath(saved.ID), nil, 200, ""), &fetched); e != nil {
 				t.Fatal(e)
 			}
 			if fetched.Label != labels {
@@ -1265,7 +1314,7 @@ func TestIntegration(t *testing.T) {
 		_ = json.Unmarshal(request(admin, "GET", "/api/admin/me", nil, 200, ""), &me)
 		csrf = me["csrf_token"]
 		request(admin, "DELETE", fmt.Sprintf("/api/admin/contents/%d", contentID), nil, 200, csrf)
-		request(visitor, "GET", fmt.Sprintf("/api/contents/%d", contentID), nil, 404, "")
+		request(visitor, "GET", articlePath, nil, 404, "")
 		for _, table := range []string{"content_likes", "content_views"} {
 			var count int
 			if e := db.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE content_id=?", contentID).Scan(&count); e != nil || count != 0 {

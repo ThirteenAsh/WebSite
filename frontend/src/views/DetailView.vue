@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, errorMessage, ensureVisitor, notify } from "../lib/api";
 import {
   contentPath,
+  publicKey,
   formatDate,
   splitLineTags,
   type Content,
@@ -43,7 +44,9 @@ async function load() {
   content.value = undefined;
   try {
     await ensureVisitor();
-    const c = await api<Content>(`/contents/${route.params.id}`);
+    const c = await api<Content>(
+      `/contents/${encodeURIComponent(String(route.params.id))}`,
+    );
     if (id !== request) return;
     if (route.path !== contentPath(c)) {
       await router.replace(contentPath(c));
@@ -52,9 +55,12 @@ async function load() {
     content.value = c;
     document.title = `${c.kind === "moment" ? "日常" : c.title} · ThirteenAsh`;
     try {
-      const stat = await api<{ view_count: number }>(`/contents/${c.id}/view`, {
-        method: "POST",
-      });
+      const stat = await api<{ view_count: number }>(
+        `/contents/${publicKey(c)}/view`,
+        {
+          method: "POST",
+        },
+      );
       if (id === request && content.value)
         content.value.view_count = stat.view_count;
     } catch {

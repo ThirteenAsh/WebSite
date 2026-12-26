@@ -26,3 +26,6 @@ var RepoSyncSchema string
 
 //go:embed 008_hidden_articles.sql
 var HiddenArticlesSchema string
+
+//go:embed 009_article_codes.sql
+var ArticleCodesSchema string

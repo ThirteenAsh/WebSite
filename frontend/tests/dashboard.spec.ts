@@ -7,6 +7,7 @@ test("工作台展示流量、切换周期和检查外链", async ({ page }) => 
   const article = {
     id: 2,
     kind: "article",
+    article_code: "aG5km_Dq8Lx3-9Fp2",
     title: "深入理解 Linux I/O 多路复用",
     views: 62,
     seconds: 7420,
@@ -155,12 +156,13 @@ test("访客详情阅读和作品外链按本次浏览更新", async ({ page }) 
         json: { settings: { name: "ThirteenAsh", skills: [] }, counts: {} },
       });
     if (path === "/api/traffic") events.push(route.request().postDataJSON());
-    if (path === "/api/contents/2" || path === "/api/contents/1") {
+    if (path === "/api/contents/aG5km_Dq8Lx3-9Fp2" || path === "/api/contents/1") {
       const article = path.endsWith("2");
       return route.fulfill({
         json: {
           ...blankContent(article ? "article" : "project"),
           title: "示例",
+          article_code: article ? "aG5km_Dq8Lx3-9Fp2" : undefined,
           id: article ? 2 : 1,
           body: "测试正文。\n\n".repeat(65),
           status: "published",
@@ -174,7 +176,7 @@ test("访客详情阅读和作品外链按本次浏览更新", async ({ page }) 
       json: { view_count: 1, liked: true, like_count: 1 },
     });
   });
-  await page.goto("/articles/2");
+  await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
   await expect(page.locator(".detail-end")).toBeAttached();
   await page.locator(".detail-end").scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "点赞", exact: true }).click();

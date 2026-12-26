@@ -114,17 +114,18 @@ type point struct {
 	UV    int    `json:"uv"`
 }
 type ranking struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	Kind      string `json:"kind"`
-	Views     int    `json:"views"`
-	Exposures int    `json:"exposures"`
-	Github    int    `json:"github"`
-	Demo      int    `json:"demo"`
-	Downloads int    `json:"downloads"`
-	Seconds   int    `json:"seconds"`
-	Depth     [4]int `json:"depth"`
-	Liked     int    `json:"liked"`
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	ArticleCode string `json:"article_code,omitempty"`
+	Kind        string `json:"kind"`
+	Views       int    `json:"views"`
+	Exposures   int    `json:"exposures"`
+	Github      int    `json:"github"`
+	Demo        int    `json:"demo"`
+	Downloads   int    `json:"downloads"`
+	Seconds     int    `json:"seconds"`
+	Depth       [4]int `json:"depth"`
+	Liked       int    `json:"liked"`
 }
 type activity struct {
 	At      string `json:"at"`
@@ -200,12 +201,12 @@ func (a *Server) traffic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ranks := []ranking{}
-	rows, err = a.db.QueryContext(ctx, `SELECT c.id,COALESCE(NULLIF(c.title,''),LEFT(c.body,32)),c.kind,SUM(t.page<>'card'),COUNT(*),SUM(t.github),SUM(t.demo),SUM(t.downloads),SUM(t.seconds_read),SUM(t.depth>=25),SUM(t.depth>=50),SUM(t.depth>=75),SUM(t.depth=100),SUM(t.liked AND t.depth=100)
+	rows, err = a.db.QueryContext(ctx, `SELECT c.id,COALESCE(NULLIF(c.title,''),LEFT(c.body,32)),c.kind,SUM(t.page<>'card'),COUNT(*),SUM(t.github),SUM(t.demo),SUM(t.downloads),SUM(t.seconds_read),SUM(t.depth>=25),SUM(t.depth>=50),SUM(t.depth>=75),SUM(t.depth=100),SUM(t.liked AND t.depth=100),COALESCE(c.article_code,'')
  FROM traffic t JOIN contents c ON c.id=t.content_id WHERE t.started>=? AND c.status='published' GROUP BY c.id ORDER BY 4 DESC,5 DESC,c.id`, start)
 	if err == nil {
 		err = scanRows(rows, func() error {
 			var x ranking
-			e := rows.Scan(&x.ID, &x.Title, &x.Kind, &x.Views, &x.Exposures, &x.Github, &x.Demo, &x.Downloads, &x.Seconds, &x.Depth[0], &x.Depth[1], &x.Depth[2], &x.Depth[3], &x.Liked)
+			e := rows.Scan(&x.ID, &x.Title, &x.Kind, &x.Views, &x.Exposures, &x.Github, &x.Demo, &x.Downloads, &x.Seconds, &x.Depth[0], &x.Depth[1], &x.Depth[2], &x.Depth[3], &x.Liked, &x.ArticleCode)
 			ranks = append(ranks, x)
 			return e
 		})

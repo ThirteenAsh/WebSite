@@ -7,7 +7,7 @@ import Icon from "../../components/Icon.vue";
 import TrafficChart from "./TrafficChart.vue";
 import DashboardTasks from "./DashboardTasks.vue";
 
-type Rank = Pick<Content, "id" | "kind" | "title"> & {
+type Rank = Pick<Content, "id" | "kind" | "title" | "article_code"> & {
   views: number;
   exposures: number;
   github: number;

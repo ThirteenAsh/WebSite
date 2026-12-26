@@ -12,6 +12,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 
 	"thirteenash/internal/config"
+	"thirteenash/internal/repository"
 	"thirteenash/migrations"
 )
 
@@ -107,6 +108,28 @@ func Migrate(db *sql.DB) error {
 	if count == 0 {
 		if err := executeSchema(db, migrations.HiddenArticlesSchema); err != nil {
 			return err
+		}
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='article_code'").Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		if err := executeSchema(db, migrations.ArticleCodesSchema); err != nil {
+			return err
+		}
+	}
+	// Resume interrupted upgrades without changing existing links or edit timestamps.
+	for {
+		result, err := db.Exec("UPDATE contents SET article_code=" + repository.ArticleCodeSQL + ",updated_at=updated_at WHERE kind='article' AND article_code IS NULL LIMIT 1000")
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n < 1000 {
+			break
 		}
 	}
 	return executeSchema(db, migrations.AnalyticsSchema)
