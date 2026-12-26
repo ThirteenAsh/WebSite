@@ -9,7 +9,8 @@ type projectPosition struct {
 
 func (a *Server) reorderProjects(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		IDs []int64 `json:"ids"`
+		FeaturedType string  `json:"featured_type"`
+		IDs          []int64 `json:"ids"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -32,7 +33,20 @@ func (a *Server) reorderProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(r.Context(), "SELECT id,sort_order FROM contents WHERE kind='project' ORDER BY "+projectOrder+" FOR UPDATE")
+	// Only server-defined column names may be interpolated. Lock and renumber
+	// just the requested home section, including off-page entries.
+	column, order, scope := "sort_order", projectOrder, "kind='project'"
+	var args []any
+	if input.FeaturedType != "" {
+		if input.FeaturedType != "software" && input.FeaturedType != "video" {
+			fail(w, 400, "精选类型无效")
+			return
+		}
+		column, order = "featured_order", featuredOrder
+		scope += " AND featured=1 AND project_type=?"
+		args = append(args, input.FeaturedType)
+	}
+	rows, err := tx.QueryContext(r.Context(), "SELECT id,"+column+" FROM contents WHERE "+scope+" ORDER BY "+order+" FOR UPDATE", args...)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -77,7 +91,7 @@ func (a *Server) reorderProjects(w http.ResponseWriter, r *http.Request) {
 	for i, id := range ordered {
 		// 统一为连续顺序，兼容已有作品重复或不连续的优先数字。
 		if positions[id] != i {
-			if _, err = tx.ExecContext(r.Context(), "UPDATE contents SET sort_order=?,updated_at=updated_at WHERE id=? AND kind='project'", i, id); err != nil {
+			if _, err = tx.ExecContext(r.Context(), "UPDATE contents SET "+column+"=?,updated_at=updated_at WHERE id=? AND kind='project'", i, id); err != nil {
 				serverError(w, err)
 				return
 			}

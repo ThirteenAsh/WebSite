@@ -68,7 +68,7 @@ func (a *Server) checkLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	add(strings.Join([]string{s.GitHubURL, s.ProfileBody, s.About, s.ICPURL, s.PoliceURL}, "\n"), taskContent{Title: "站点设置"})
-	rows, err := a.db.QueryContext(ctx, `SELECT id,kind,title,CONCAT_WS(' ',body,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(repo_overrides,'$.url')),'null'),repo_url),demo_url,docs_url,release_url) FROM contents WHERE status='published'`)
+	rows, err := a.db.QueryContext(ctx, `SELECT id,kind,title,CONCAT_WS(' ',body,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(repo_overrides,'$.url')),'null'),repo_url),demo_url,docs_url,release_url) FROM contents LEFT JOIN project_software s ON s.content_id=contents.id LEFT JOIN project_github g ON g.content_id=contents.id WHERE status='published'`)
 	if err == nil {
 		err = scanRows(rows, func() error {
 			var x taskContent

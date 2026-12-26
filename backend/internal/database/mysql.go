@@ -61,10 +61,14 @@ func Migrate(db *sql.DB) error {
 		return err
 	}
 	var count int
+	var legacy bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='tech_stack')").Scan(&legacy); err != nil {
+		return err
+	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='repo_overrides'`).Scan(&count); err != nil {
 		return err
 	}
-	if count == 0 {
+	if legacy && count == 0 {
 		if err := executeSchema(db, migrations.RepoOverridesSchema); err != nil {
 			return err
 		}
@@ -97,7 +101,7 @@ func Migrate(db *sql.DB) error {
 	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='repo_sync_paused'").Scan(&count); err != nil {
 		return err
 	}
-	if count == 0 {
+	if legacy && count == 0 {
 		if err := executeSchema(db, migrations.RepoSyncSchema); err != nil {
 			return err
 		}
@@ -132,7 +136,28 @@ func Migrate(db *sql.DB) error {
 			break
 		}
 	}
-	return executeSchema(db, migrations.AnalyticsSchema)
+	if err := executeSchema(db, migrations.AnalyticsSchema); err != nil {
+		return err
+	}
+	if err := executeSchema(db, migrations.ProjectsSchema); err != nil {
+		return err
+	}
+	if legacy {
+		if err := splitProjects(db); err != nil {
+			return err
+		}
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='featured_order'").Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		if err := executeSchema(db, migrations.FeaturedOrderSchema); err != nil {
+			return err
+		}
+	}
+	// Backfill only missing positions so retries never reset curated sections.
+	_, err := db.Exec("UPDATE contents SET featured_order=sort_order,updated_at=updated_at WHERE kind='project' AND featured_order IS NULL")
+	return err
 }
 
 func executeSchema(db *sql.DB, schema string) error {

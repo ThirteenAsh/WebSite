@@ -2837,6 +2837,16 @@ label > .paper-select {
   display: grid;
   gap: 16px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.manage-project-links, .project-filters) .project-pill[aria-current="page"] {
+    animation: project-tab-select 260ms ease-out;
+  }
+  @keyframes project-tab-select {
+    0% { transform: scale(0.94); }
+    55% { transform: scale(1.045); }
+    100% { transform: scale(1); }
+  }
+}
 .manage-project-links {
   display: flex;
   flex-wrap: wrap;
@@ -2848,6 +2858,7 @@ label > .paper-select {
   gap: 7px;
 }
 .manage-project-links [aria-current="page"] {
+  color: #29221d;
   background: var(--yellow);
   box-shadow: 2px 2px 0 var(--ink);
   font-weight: 700;

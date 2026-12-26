@@ -31,6 +31,8 @@ import MarkdownBody from "../../components/MarkdownBody.vue";
 import ImageField from "../../components/ImageField.vue";
 import MediaPicker from "../../components/MediaPicker.vue";
 import Gallery from "../../components/Gallery.vue";
+import VideoEditor from "../../components/VideoEditor.vue";
+import { validVideo } from "../../lib/bilibili";
 import RepoCardEditor from "../../components/RepoCardEditor.vue";
 const route = useRoute(),
   router = useRouter(),
@@ -55,9 +57,16 @@ const dirty = computed(
     baseline.value !== "" &&
     serialized.value !== baseline.value,
 );
-const isProject = computed(() => route.meta.section === "projects");
+const isVideo = computed(() => route.meta.section === "videos");
+const isProject = computed(
+  () => isVideo.value || route.meta.section === "projects",
+);
 const listPath = computed(() =>
-  isProject.value ? "/admin/projects" : "/admin/contents",
+  isVideo.value
+    ? "/admin/videos"
+    : isProject.value
+      ? "/admin/projects"
+      : "/admin/contents",
 );
 function navigateEditorTab(event: KeyboardEvent) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -78,6 +87,16 @@ async function load() {
     content.value = route.params.id
       ? await api<Content>(`/admin/contents/${route.params.id}`)
       : blankContent(isProject.value ? "project" : "article");
+    if (!route.params.id && isVideo.value) {
+      content.value.project_type = "video";
+      content.value.video = {
+        video_id: "",
+        page: 1,
+        duration: 0,
+        autoplay: false,
+        danmaku: false,
+      };
+    }
     if (route.params.id && route.path !== adminContentPath(content.value)) {
       baseline.value = "";
       await router.replace(adminContentPath(content.value));
@@ -113,6 +132,13 @@ async function save(status: Content["status"]) {
   c.status = status;
   if (!c.title.trim()) {
     void showError("请先填写标题", "还差一个标题");
+    return;
+  }
+  if (c.video && !validVideo(c.video)) {
+    void showError(
+      "请检查 BV 号、分 P 和时长。分 P 应为 1 到 10000 的整数，时长应为非负整数秒。",
+      "视频信息无效",
+    );
     return;
   }
   if (!c.summary.trim()) c.summary = markdownExcerpt(c.body);
@@ -255,13 +281,17 @@ onBeforeRouteUpdate((to, from) => {
         <AdminBackLink :to="listPath" />
         <h1>
           {{
-            isProject
+            content.video
               ? content.id
-                ? "编辑作品"
-                : "添加一件新作品。"
-              : content.id
-                ? "编辑文章"
-                : "写一篇新文章。"
+                ? "编辑视频作品"
+                : "新建视频作品"
+              : isProject
+                ? content.id
+                  ? "编辑作品"
+                  : "添加一件新作品。"
+                : content.id
+                  ? "编辑文章"
+                  : "写一篇新文章。"
           }}
         </h1>
         <span class="muted small-text"
@@ -314,7 +344,11 @@ onBeforeRouteUpdate((to, from) => {
                 rows="3"
                 maxlength="2000"
                 :placeholder="
-                  isProject ? '桌面工具\n开源项目' : 'Linux\n操作系统'
+                  content.video
+                    ? '短片\n摄影'
+                    : isProject
+                      ? '桌面工具\n开源项目'
+                      : 'Linux\n操作系统'
                 "
               />
             </label>
@@ -341,7 +375,12 @@ onBeforeRouteUpdate((to, from) => {
             />
           </label>
         </section>
-        <RepoCardEditor v-if="isProject" v-model="content" />
+        <VideoEditor
+          v-if="content.video"
+          v-model="content.video"
+          :title="content.title"
+        />
+        <RepoCardEditor v-else-if="isProject" v-model="content" />
         <section
           class="admin-panel markdown-editor"
           :class="{ 'markdown-editor--article': !isProject }"
@@ -504,7 +543,7 @@ onBeforeRouteUpdate((to, from) => {
             隐藏文章（发布后仅通过链接访问）
           </label>
           <PublishedAtField
-            v-if="!isProject"
+            v-if="!isProject || content.video"
             v-model="content.published_at"
             :disabled="busy"
           />
@@ -553,13 +592,13 @@ onBeforeRouteUpdate((to, from) => {
               type="checkbox"
             />设为首页精选</label
           ><label
-            >展示顺序 <span class="optional">数字小的在前</span
+            >作品列表顺序 <span class="optional">数字小的在前</span
             ><input
               v-model.number="content.sort_order"
               type="number"
               min="-100000"
               max="100000" /></label
-          ><label
+          ><label v-if="!content.video"
             >技术栈 <span class="optional">用逗号分隔</span
             ><input v-model="stack" placeholder="Vue, Go, MySQL"
           /></label>
@@ -574,7 +613,10 @@ onBeforeRouteUpdate((to, from) => {
               }}
             </p>
           </div>
-          <RouterLink v-else to="/admin/projects?view=github" class="text-link"
+          <RouterLink
+            v-else-if="!content.video"
+            to="/admin/projects?view=github"
+            class="text-link"
             >从 GitHub 导入项目 →</RouterLink
           >
         </section>

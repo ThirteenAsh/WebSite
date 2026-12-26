@@ -78,15 +78,12 @@ func TestIntegration(t *testing.T) {
 	if _, e = db.Exec("ALTER TABLE contents MODIFY COLUMN label VARCHAR(40) NOT NULL DEFAULT ''"); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = db.Exec("ALTER TABLE contents DROP COLUMN repo_overrides"); e != nil {
-		t.Fatal(e)
-	}
 	for i := 0; i < 2; i++ {
 		if e = database.Migrate(db); e != nil {
 			t.Fatalf("已有数据库升级: %v", e)
 		}
 	}
-	legacy, e := repository.ScanContent(db.QueryRow("SELECT " + repository.ContentColumns + " FROM contents ORDER BY id LIMIT 1"))
+	legacy, e := repository.ScanContent(db.QueryRow("SELECT " + repository.ContentColumns + repository.ContentFrom + "ORDER BY id LIMIT 1"))
 	if e != nil || legacy.RepoName != "key-switch" || legacy.RepoOverrides.Name != nil || legacy.Label != legacyLabel {
 		t.Fatalf("升级改变了旧作品: %+v %v", legacy, e)
 	}
@@ -226,6 +223,87 @@ func TestIntegration(t *testing.T) {
 			}
 		}
 	})
+	t.Run("首页两类精选与作品总表独立排序", func(t *testing.T) {
+		var ids []int64
+		for i, typ := range []string{"software", "video", "software", "video", "software", "software", "software"} {
+			c := model.Content{Kind: "project", Title: fmt.Sprintf("独立顺序%d", i), Status: "published", Featured: i < 4, ProjectType: typ, SortOrder: 40 + i}
+			if typ == "video" {
+				c.Video = &model.Video{ID: "BV1B7411m7LV", Page: i + 1}
+			}
+			var saved model.Content
+			if err := json.Unmarshal(request(admin, "POST", "/api/admin/contents", c, 201, csrf), &saved); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, saved.ID)
+			defer request(admin, "DELETE", fmt.Sprintf("/api/admin/contents/%d", saved.ID), nil, 200, csrf)
+		}
+		check := func(query string, want ...int64) {
+			t.Helper()
+			var page struct{ Items []model.Content }
+			if err := json.Unmarshal(request(visitor, "GET", "/api/contents?kind=project&q=独立顺序"+query, nil, 200, ""), &page); err != nil {
+				t.Fatal(err)
+			}
+			var got []int64
+			for _, c := range page.Items {
+				got = append(got, c.ID)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s: %v, want %v", query, got, want)
+			}
+		}
+		reorder := func(typ string, a, b int64, status int) {
+			request(admin, "PUT", "/api/admin/projects/order", map[string]any{"ids": []int64{a, b}, "featured_type": typ}, status, csrf)
+		}
+		software, video := "&featured=1&project_type=software", "&featured=1&project_type=video"
+		reorder("software", ids[2], ids[0], 200)
+		check(video, ids[1], ids[3])
+		reorder("video", ids[3], ids[1], 200)
+		reorder("video", ids[2], ids[3], 404)
+		check("", ids[0], ids[2], ids[1], ids[4], ids[5], ids[3], ids[6])
+		check("&limit=4&page=1", ids[0], ids[2], ids[1], ids[4])
+		check("&limit=4&page=2", ids[5], ids[3], ids[6])
+		check("&project_type=software", ids[0], ids[2], ids[4], ids[5], ids[6])
+		check("&project_type=video", ids[1], ids[3])
+		reorder("", ids[3], ids[0], 200)
+		check(software, ids[2], ids[0])
+		check(video, ids[3], ids[1])
+	})
+	t.Run("视频作品发布、筛选、更新与级联删除", func(t *testing.T) {
+		c := model.Content{Kind: "project", ProjectType: "video", Title: "短片", Status: "draft", Video: &model.Video{ID: "BV1B7411m7LV", Page: 2, Duration: 88, Danmaku: true}}
+		var saved model.Content
+		if err := json.Unmarshal(request(admin, "POST", "/api/admin/contents", c, 201, csrf), &saved); err != nil {
+			t.Fatal(err)
+		}
+		path := fmt.Sprintf("/api/admin/contents/%d", saved.ID)
+		public := publicContentPath(saved.ID)
+		request(visitor, "GET", public, nil, 404, "")
+		c.Video.ID = "https://bad/"
+		request(admin, "PUT", path, c, 400, csrf)
+		c.Video.ID = "BV1B7411m7LV"
+		c.Video.Page = 3
+		date := time.Date(2020, 12, 26, 8, 30, 0, 0, time.FixedZone("CST", 8*3600))
+		c.PublishedAt = &date
+		c.Status = "published"
+		request(admin, "PUT", path, c, 200, csrf)
+		var got model.Content
+		if err := json.Unmarshal(request(visitor, "GET", public, nil, 200, ""), &got); err != nil || got.Video == nil || *got.Video != *c.Video || got.ProjectType != "video" || got.PublishedAt == nil || !got.PublishedAt.Equal(date) {
+			t.Fatalf("视频更新失败 %+v %v", got, err)
+		}
+		for typ, want := range map[string]int{"software": 4, "video": 1} {
+			var list struct{ Total int }
+			if err := json.Unmarshal(request(visitor, "GET", "/api/contents?kind=project&project_type="+typ, nil, 200, ""), &list); err != nil || list.Total != want {
+				t.Fatalf("筛选 %s: %+v %v", typ, list, err)
+			}
+		}
+		c.Video = nil
+		c.ProjectType = "software"
+		request(admin, "PUT", path, c, 400, csrf)
+		request(admin, "DELETE", path, nil, 200, csrf)
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM project_video WHERE content_id=?", saved.ID).Scan(&n); err != nil || n != 0 {
+			t.Fatal("视频未级联清理", err)
+		}
+	})
 	t.Run("修改文章和日常发布时间", func(t *testing.T) {
 		for _, kind := range []string{"article", "moment"} {
 			input := map[string]any{"kind": kind, "title": "日期", "body": "日期测试", "status": "published", "published_at": "2020-01-02T02:30:00+08:00"}
@@ -269,7 +347,7 @@ func TestIntegration(t *testing.T) {
 		request(visitor, "GET", path, nil, 200, "")
 		request(visitor, "GET", fmt.Sprintf("/api/contents/%d", saved.ID), nil, 404, "")
 		var plan string
-		if err := db.QueryRow("EXPLAIN FORMAT=JSON SELECT "+repository.ContentColumns+" FROM contents WHERE article_code=? AND kind='article' AND status='published'", key).Scan(&plan); err != nil {
+		if err := db.QueryRow("EXPLAIN FORMAT=JSON SELECT id FROM contents WHERE article_code=? AND kind='article' AND status='published'", key).Scan(&plan); err != nil {
 			t.Fatal(err)
 		}
 		var explain struct {
@@ -624,6 +702,12 @@ func TestIntegration(t *testing.T) {
 		request(admin, "DELETE", fmt.Sprintf("/api/admin/uploads/%d", uploaded.ID), nil, 200, csrf)
 		request(visitor, "GET", uploaded.URL, nil, 404, "")
 
+		uploadFile(t, "fake.webp", []byte("RIFFxxxxWEBP"), nil, 400)
+		var roundTrip model.Upload
+		if err := json.Unmarshal(uploadFile(t, "封面.webp", saved, nil, 201), &roundTrip); err != nil || roundTrip.Width != 4 || roundTrip.Height != 4 || roundTrip.MIME != "image/webp" {
+			t.Fatalf("WebP 重传失败: %+v %v", roundTrip, err)
+		}
+		request(admin, "DELETE", fmt.Sprintf("/api/admin/uploads/%d", roundTrip.ID), nil, 200, csrf)
 		legacyName := randomToken() + ".png"
 		if err := os.WriteFile(filepath.Join(app.cfg.UploadDir, legacyName), pngData.Bytes(), 0640); err != nil {
 			t.Fatal(err)
@@ -889,21 +973,21 @@ func TestIntegration(t *testing.T) {
 		}
 		var id int64
 		var status string
-		_ = db.QueryRow("SELECT id,status FROM contents WHERE repo_id=999001").Scan(&id, &status)
+		_ = db.QueryRow("SELECT id,status FROM contents JOIN project_github ON id=content_id WHERE repo_id=999001").Scan(&id, &status)
 		if status != "draft" {
 			t.Fatal("导入自动发布")
 		}
 		assertRepoContent(id)
 		// 仓库改名后仍按 GitHub 编号关联；没有编号的旧作品按名称匹配。
-		if _, e := db.Exec("UPDATE contents SET repo_full_name='fixture/previous-name' WHERE id=?", id); e != nil {
+		if _, e := db.Exec("UPDATE project_github SET repo_full_name='fixture/previous-name' WHERE content_id=?", id); e != nil {
 			t.Fatal(e)
 		}
 		assertRepoContent(id)
-		if _, e := db.Exec("UPDATE contents SET repo_id=NULL,repo_full_name='FIXTURE/FIXTURE-REPO' WHERE id=?", id); e != nil {
+		if _, e := db.Exec("UPDATE project_github SET repo_id=NULL,repo_full_name='FIXTURE/FIXTURE-REPO' WHERE content_id=?", id); e != nil {
 			t.Fatal(e)
 		}
 		assertRepoContent(id)
-		if _, e := db.Exec("UPDATE contents SET repo_id=999001,repo_full_name='fixture/fixture-repo' WHERE id=?", id); e != nil {
+		if _, e := db.Exec("UPDATE project_github SET repo_id=999001,repo_full_name='fixture/fixture-repo' WHERE content_id=?", id); e != nil {
 			t.Fatal(e)
 		}
 		if _, e := db.Exec("UPDATE contents SET title='手写项目名',summary='手写摘要',body='手写正文',sort_order=7,featured=1 WHERE id=?", id); e != nil {
@@ -924,7 +1008,7 @@ func TestIntegration(t *testing.T) {
 		if result.Updated != 1 || len(result.Errors) != 4 {
 			t.Fatalf("同步结果异常: %s", raw)
 		}
-		c, e := repository.ScanContent(db.QueryRow("SELECT "+repository.ContentColumns+" FROM contents WHERE id=?", id))
+		c, e := repository.ScanContent(db.QueryRow("SELECT "+repository.ContentColumns+repository.ContentFrom+"WHERE id=?", id))
 		if e != nil {
 			t.Fatal(e)
 		}

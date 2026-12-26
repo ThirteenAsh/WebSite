@@ -16,8 +16,11 @@ import Icon from "../../components/Icon.vue";
 import Pagination from "../../components/Pagination.vue";
 import PaperSelect from "../../components/PaperSelect.vue";
 import GitHubView from "./GitHubView.vue";
-const props = defineProps<{ section: "projects" | "articles" | "moments" }>();
-const isProject = computed(() => props.section === "projects");
+const props = defineProps<{
+  section: "projects" | "videos" | "articles" | "moments";
+}>();
+const isVideo = computed(() => props.section === "videos");
+const isProject = computed(() => isVideo.value || props.section === "projects");
 const isMoment = computed(() => props.section === "moments");
 const hasStatusTabs = computed(() => !isProject.value);
 const statusTabs = computed(() => [
@@ -28,11 +31,13 @@ const statusTabs = computed(() => [
   { value: "draft", label: "草稿箱" },
 ]);
 const listPath = computed(() =>
-  isProject.value
-    ? "/admin/projects"
-    : isMoment.value
-      ? "/admin/moments"
-      : "/admin/contents",
+  isVideo.value
+    ? "/admin/videos"
+    : isProject.value
+      ? "/admin/projects"
+      : isMoment.value
+        ? "/admin/moments"
+        : "/admin/contents",
 );
 const route = useRoute(),
   router = useRouter(),
@@ -47,7 +52,13 @@ const activeStatus = computed(
     "published",
 );
 const isGitHub = computed(
-  () => isProject.value && route.query.view === "github",
+  () => props.section === "projects" && route.query.view === "github",
+);
+const featuredView = computed(
+  () => isProject.value && !isGitHub.value && route.query.featured === "1",
+);
+const selectedType = computed(() =>
+  isVideo.value ? "video" : isProject.value ? "software" : "",
 );
 const result = ref<Page<Content>>({ items: [], total: 0, page: 1, pages: 0 });
 const savingOrder = ref(false),
@@ -85,6 +96,7 @@ async function load() {
     params.set("status", "published");
     params.set("hidden", status.value === "hidden" ? "1" : "0");
   }
+  if (selectedType.value) params.set("project_type", selectedType.value);
   if (isProject.value && route.query.featured === "1")
     params.set("featured", "1");
   try {
@@ -162,10 +174,13 @@ async function moveProject(from: number, to: number) {
       "/admin/projects/order",
       {
         method: "PUT",
-        body: JSON.stringify({ ids: items.map((item) => item.id) }),
+        body: JSON.stringify({
+          ids: items.map((item) => item.id),
+          featured_type: featuredView.value ? selectedType.value : undefined,
+        }),
       },
     );
-    if (request === currentRequest) {
+    if (request === currentRequest && !featuredView.value) {
       const positions = new Map(
         saved.items.map((item) => [item.id, item.sort_order]),
       );
@@ -174,6 +189,7 @@ async function moveProject(from: number, to: number) {
         sort_order: positions.get(item.id) ?? item.sort_order,
       }));
     } else if (
+      request !== currentRequest &&
       isProject.value &&
       route.path === listPath.value &&
       !isGitHub.value
@@ -278,35 +294,57 @@ async function remove(c: Content) {
     <div>
       <p class="eyebrow">
         {{
-          isProject
-            ? "THINGS YOU BUILD"
-            : isMoment
-              ? "EVERYDAY MOMENTS"
-              : "ALL YOUR STORIES"
+          isVideo
+            ? "VIDEOS"
+            : isProject
+              ? "THINGS YOU BUILD"
+              : isMoment
+                ? "EVERYDAY MOMENTS"
+                : "ALL YOUR STORIES"
         }}
       </p>
       <h1>
-        {{ isProject ? "作品管理" : isMoment ? "日常管理" : "文章管理"
+        {{
+          isVideo
+            ? "视频管理"
+            : isProject
+              ? "作品管理"
+              : isMoment
+                ? "日常管理"
+                : "文章管理"
         }}<span class="heading-dot">.</span>
       </h1>
       <p>
         {{
-          isProject
-            ? "管理作品介绍、首页精选、展示顺序与仓库信息。"
-            : isMoment
-              ? "几句话，几张照片，记下生活里的小事。"
-              : "管理文章和随笔。"
+          isVideo
+            ? "管理 B 站视频、首页精选和展示顺序。"
+            : isProject
+              ? "管理软件作品、首页精选和展示顺序。"
+              : isMoment
+                ? "几句话，几张照片，记下生活里的小事。"
+                : "管理文章和随笔。"
         }}
       </p>
     </div>
     <RouterLink :to="`${listPath}/new`" class="btn primary"
       ><Icon name="plus" :size="18" />{{
-        isProject ? "新建作品" : isMoment ? "记录日常" : "新建文章"
+        isVideo
+          ? "新建视频作品"
+          : isProject
+            ? "新建软件作品"
+            : isMoment
+              ? "记录日常"
+              : "新建文章"
       }}</RouterLink
     >
   </div>
-  <nav v-if="isProject" class="manage-project-links" aria-label="作品管理视图">
+  <nav
+    v-if="isProject"
+    class="manage-project-links"
+    :aria-label="isVideo ? '视频管理视图' : '作品管理视图'"
+  >
     <RouterLink
+      v-if="!isVideo"
       :to="{ path: listPath, query: { view: 'github' } }"
       class="project-pill"
       :aria-current="isGitHub ? 'page' : undefined"
@@ -320,13 +358,12 @@ async function remove(c: Content) {
           view: undefined,
           featured: undefined,
           page: undefined,
+          type: undefined,
         },
       }"
       class="project-pill"
-      :aria-current="
-        !isGitHub && route.query.featured !== '1' ? 'page' : undefined
-      "
-      >全部作品</RouterLink
+      :aria-current="!isGitHub && !featuredView ? 'page' : undefined"
+      >{{ isVideo ? "全部视频" : "全部作品" }}</RouterLink
     >
     <RouterLink
       :to="{
@@ -335,6 +372,7 @@ async function remove(c: Content) {
           ...route.query,
           view: undefined,
           featured: '1',
+          type: undefined,
           page: undefined,
         },
       }"
@@ -430,7 +468,7 @@ async function remove(c: Content) {
             <thead>
               <tr>
                 <th v-if="isProject" scope="col">排序</th>
-                <th>{{ isProject ? "作品" : "内容" }}</th>
+                <th>{{ isVideo ? "视频" : isProject ? "作品" : "内容" }}</th>
                 <th>状态</th>
                 <th>浏览 / 点赞</th>
                 <th>最近编辑</th>
@@ -493,7 +531,12 @@ async function remove(c: Content) {
                     contentDescription(c)
                   }}</RouterLink>
                   <div class="table-subtitle">
-                    {{ kindName(c.kind)
+                    {{
+                      c.video
+                        ? "视频作品"
+                        : c.kind === "project"
+                          ? "软件作品"
+                          : kindName(c.kind)
                     }}<span v-if="c.featured"> · 首页精选</span>
                   </div>
                 </td>
@@ -560,7 +603,8 @@ async function remove(c: Content) {
         </div>
         <div class="table-footer">
           <span class="muted"
-            >共 {{ result.total }} {{ isProject ? "件作品" : "条记录" }}</span
+            >共 {{ result.total }}
+            {{ isVideo ? "个视频" : isProject ? "件作品" : "条记录" }}</span
           ><Pagination
             :page="result.page"
             :pages="result.pages"
@@ -573,6 +617,9 @@ async function remove(c: Content) {
 </template>
 
 <style scoped>
+.featured-hint {
+  margin: 0 0 16px;
+}
 .project-order-hint {
   margin: 0;
   padding: 12px 21px;

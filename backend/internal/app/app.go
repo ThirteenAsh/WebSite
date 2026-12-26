@@ -25,8 +25,8 @@ func Run(args []string) error {
 	if len(args) > 0 {
 		command = args[0]
 	}
-	if len(args) > 1 || command != "serve" && command != "init" && command != "reset-password" {
-		return errors.New("用法: go run ./cmd/server [serve|init|reset-password]")
+	if len(args) > 1 || command != "serve" && command != "init" && command != "migrate" && command != "reset-password" {
+		return errors.New("用法: go run ./cmd/server [serve|init|migrate|reset-password]")
 	}
 	cfg, err := config.Load(".env")
 	if err != nil {
@@ -38,6 +38,8 @@ func Run(args []string) error {
 	}
 	defer db.Close()
 	switch command {
+	case "migrate":
+		return database.Migrate(db)
 	case "init":
 		if err = database.Migrate(db); err != nil {
 			return err
@@ -55,7 +57,7 @@ func Run(args []string) error {
 		return nil
 	}
 	// 已有站点直接启动时也补齐新版本的结构，避免接口先启动后才发现缺少字段。
-	// 这里只迁移表结构，不执行管理员初始化或默认内容迁入。
+	// 这里只迁移表结构和已有内容，不执行管理员初始化或默认内容迁入。
 	if err = database.Migrate(db); err != nil {
 		return fmt.Errorf("数据库结构升级失败: %w", err)
 	}

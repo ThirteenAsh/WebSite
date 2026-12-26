@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
+	_ "golang.org/x/image/webp"
 
 	"thirteenash/internal/model"
 )
@@ -36,7 +37,7 @@ const timelineReference = "EXISTS (SELECT 1 FROM settings s WHERE s.id=2 AND LOC
 const uploadColumns = "u.id,u.filename,u.original_name,u.mime_type,u.size_bytes,u.width,u.height,u.created_at,u.content_id,u.revision," + timelineReference
 
 // 旧图和跨内容复用的图片也按实际引用出现在对应分类中。
-const uploadReference = `(LOCATE(u.filename,c.body)>0 OR LOCATE(u.filename,c.cover_url)>0 OR LOCATE(u.filename,CAST(c.images AS CHAR))>0 OR LOCATE(u.filename,c.summary)>0 OR LOCATE(u.filename,CONCAT(c.repo_url,c.docs_url,c.demo_url,c.release_url,IFNULL(CAST(c.repo_overrides AS CHAR),'')))>0)`
+const uploadReference = `(LOCATE(u.filename,c.body)>0 OR LOCATE(u.filename,c.cover_url)>0 OR LOCATE(u.filename,CAST(c.images AS CHAR))>0 OR LOCATE(u.filename,c.summary)>0 OR EXISTS (SELECT 1 FROM project_software s LEFT JOIN project_github g ON g.content_id=s.content_id WHERE s.content_id=c.id AND LOCATE(u.filename,CONCAT_WS('',g.repo_url,s.docs_url,s.demo_url,s.release_url,CAST(g.repo_overrides AS CHAR)))>0))`
 
 func scanUpload(row interface{ Scan(...any) error }) (model.Upload, error) {
 	var u model.Upload
@@ -112,8 +113,8 @@ func (a *Server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg, format, e := image.DecodeConfig(bytes.NewReader(raw))
-	if e != nil || (format != "jpeg" && format != "png" && format != "gif") {
-		fail(w, 400, "只支持有效的 JPG、PNG、GIF 图片，不接受 SVG 或其他文件")
+	if e != nil || (format != "jpeg" && format != "png" && format != "gif" && format != "webp") {
+		fail(w, 400, "只支持有效的 JPG、PNG、GIF、WebP 图片，不接受 SVG 或其他文件")
 		return
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {

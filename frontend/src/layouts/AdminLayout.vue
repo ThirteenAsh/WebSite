@@ -9,6 +9,7 @@ document.documentElement.dataset.theme = "light";
 const nav = [
   { path: "/admin", label: "工作台", icon: "grid" },
   { path: "/admin/projects", label: "作品管理", icon: "code" },
+  { path: "/admin/videos", label: "视频管理", icon: "video" },
   { path: "/admin/contents", label: "文章管理", icon: "book" },
   { path: "/admin/moments", label: "日常管理", icon: "image" },
   { path: "/admin/timeline", label: "时间线管理", icon: "pulse" },
@@ -78,6 +79,11 @@ async function logout() {
   </div>
 </template>
 <style scoped>
+@media (min-width: 1100px) {
+  .admin-sidebar {
+    overflow-y: auto;
+  }
+}
 @media (max-width: 1099px) {
   .admin-shell {
     min-width: 0;
@@ -119,7 +125,7 @@ async function logout() {
   }
   .admin-sidebar nav {
     grid-column: 1/-1;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 6px;
   }
   .admin-sidebar nav a {
@@ -137,7 +143,7 @@ async function logout() {
     padding: 22px clamp(12px, 4vw, 28px) max(36px, env(safe-area-inset-bottom));
   }
 }
-@media (max-width: 700px) {
+@media (max-width: 850px) {
   .admin-sidebar nav {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

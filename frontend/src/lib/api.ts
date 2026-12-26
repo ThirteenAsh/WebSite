@@ -110,10 +110,12 @@ export function ensureVisitor() {
 }
 export function imageFileError(file: File) {
   if (
-    !["image/jpeg", "image/png", "image/gif"].includes(file.type) &&
-    (file.type || !/\.(jpe?g|png|gif)$/i.test(file.name))
+    !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(
+      file.type,
+    ) &&
+    (file.type || !/\.(jpe?g|png|gif|webp)$/i.test(file.name))
   )
-    return "请选择 JPG、PNG 或 GIF 图片";
+    return "请选择 JPG、PNG、GIF 或 WebP 图片";
   if (file.size > 8 * 1024 * 1024) return "单张图片不能超过 8MB";
 }
 export async function upload(

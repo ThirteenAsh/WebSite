@@ -19,18 +19,41 @@ const {
   reset: loadWritings,
   loadMore,
 } = useInfiniteFeed("/contents?kind=writing&limit=5&preview=1");
-const projects = ref<Content[]>([]),
-  loading = ref(true),
+const sections = ref([
+  {
+    type: "software",
+    id: "featured-title",
+    caption: "01 / THINGS I BUILD",
+    title: "我的一些作品",
+    link: "全部作品",
+    empty: "这里会放上值得分享的作品。",
+    items: [] as Content[],
+  },
+  {
+    type: "video",
+    id: "videos-title",
+    caption: "02 / VIDEOS I MAKE",
+    title: "我的一些视频",
+    link: "全部视频",
+    empty: "这里会放上精选视频。",
+    items: [] as Content[],
+  },
+]);
+const loading = ref(true),
   error = ref("");
 async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [p] = await Promise.all([
-      api<Page<Content>>("/contents?kind=project&featured=1&limit=4"),
+    await Promise.all([
+      ...sections.value.map(async (section) => {
+        const data = await api<Page<Content>>(
+          `/contents?kind=project&project_type=${section.type}&featured=1&limit=4`,
+        );
+        section.items = data.items;
+      }),
       loadWritings(),
     ]);
-    projects.value = p.items;
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
@@ -127,24 +150,37 @@ onMounted(load);
   <div v-if="error" class="error-panel" role="alert">
     {{ error }} <button class="text-link" @click="load">重试</button>
   </div>
-  <section class="home-section" aria-labelledby="featured-title">
+  <section
+    v-for="section in sections"
+    :key="section.type"
+    class="home-section"
+    :aria-labelledby="section.id"
+  >
     <div class="section-heading">
       <div>
-        <p class="eyebrow">01 / THINGS I BUILD</p>
-        <h2 id="featured-title">
-          我的一些项目<span class="heading-dot">.</span>
+        <p class="eyebrow">{{ section.caption }}</p>
+        <h2 :id="section.id">
+          {{ section.title }}<span class="heading-dot">.</span>
         </h2>
       </div>
-      <RouterLink to="/projects" class="text-link"
-        >全部作品<Icon name="right" :size="17"
+      <RouterLink
+        :to="{ path: '/projects', query: { type: section.type } }"
+        class="text-link"
+        >{{ section.link }}<Icon name="right" :size="17"
       /></RouterLink>
     </div>
     <div v-if="loading" class="loading-panel" role="status">
       正在翻开创作档案…
     </div>
-    <div v-else-if="projects.length" class="project-grid home-project-grid">
+    <div
+      v-else-if="section.items.length"
+      class="project-grid"
+      :class="
+        section.type === 'video' ? 'home-video-grid' : 'home-project-grid'
+      "
+    >
       <ContentCard
-        v-for="(c, i) in projects"
+        v-for="(c, i) in section.items"
         :key="c.id"
         :content="c"
         :index="i"
@@ -152,14 +188,18 @@ onMounted(load);
     </div>
     <div v-else class="empty-panel">
       <Icon name="code" :size="27" />
-      <p>这里会放上值得分享的作品。</p>
-      <RouterLink to="/projects" class="text-link">看看所有项目 →</RouterLink>
+      <p>{{ section.empty }}</p>
+      <RouterLink
+        :to="{ path: '/projects', query: { type: section.type } }"
+        class="text-link"
+        >看看{{ section.link }} →</RouterLink
+      >
     </div>
   </section>
   <section class="home-section" aria-labelledby="writing-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">02 / NOTES ALONG THE WAY</p>
+        <p class="eyebrow">03 / NOTES ALONG THE WAY</p>
         <h2 id="writing-title">最近...<span class="heading-dot">.</span></h2>
         <p class="section-description">内容分享和日常，偶尔会更新的！</p>
       </div>

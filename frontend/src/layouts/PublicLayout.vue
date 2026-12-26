@@ -156,7 +156,7 @@ watch(
           to="/projects"
           data-nav="/projects"
           :class="{ active: activeSection === '/projects' }"
-          ><span class="nav-label">项目</span></RouterLink
+          ><span class="nav-label">作品</span></RouterLink
         >
         <RouterLink
           to="/articles"

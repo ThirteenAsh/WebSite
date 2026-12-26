@@ -26,7 +26,17 @@ type SiteSettings struct {
 	PoliceURL      string   `json:"police_url"`
 }
 
+type Video struct {
+	ID       string `json:"video_id"`
+	Page     int    `json:"page"`
+	Duration int    `json:"duration"`
+	Autoplay bool   `json:"autoplay"`
+	Danmaku  bool   `json:"danmaku"`
+}
+
 type Content struct {
+	ProjectType     string        `json:"project_type,omitempty"`
+	Video           *Video        `json:"video,omitempty"`
 	ArticleCode     string        `json:"article_code,omitempty"`
 	ID              int64         `json:"id"`
 	Kind            string        `json:"kind"`

@@ -12,6 +12,7 @@ async function fixture(page: Page, count = 4) {
       featured: i % 2 === 0,
       sort_order: i,
     })),
+    featuredIDs: [43, 65],
     saves: [] as number[][],
     failSave: false,
     saveGate: null as Promise<void> | null,
@@ -43,6 +44,13 @@ async function fixture(page: Page, count = 4) {
           status: 500,
           json: { error: "排序保存失败，请重试" },
         });
+      if (request.postDataJSON().featured_type) {
+        expect(request.postDataJSON().featured_type).toBe("software");
+        state.featuredIDs = ids;
+        return route.fulfill({
+          json: { items: ids.map((id, sort_order) => ({ id, sort_order })) },
+        });
+      }
       const selected = new Map(state.projects.map((item) => [item.id, item]));
       let index = 0;
       state.projects = state.projects
@@ -63,10 +71,18 @@ async function fixture(page: Page, count = 4) {
       const items = state.projects.filter(
         (item) =>
           (admin || item.status === "published") &&
+          (!url.searchParams.get("project_type") ||
+            (item.project_type ?? "software") ===
+              url.searchParams.get("project_type")) &&
           (url.searchParams.get("featured") !== "1" || item.featured) &&
           (!url.searchParams.get("q") ||
             item.title.includes(url.searchParams.get("q")!)),
       );
+      if (url.searchParams.get("featured") === "1")
+        items.sort(
+          (a, b) =>
+            state.featuredIDs.indexOf(a.id) - state.featuredIDs.indexOf(b.id),
+        );
       const current = Number(url.searchParams.get("page") || 1);
       const limit = Number(url.searchParams.get("limit") || 12);
       return route.fulfill({
@@ -181,9 +197,9 @@ test("精选筛选中的按钮排序保留其他作品位置，并同步首页�
   await page.getByRole("link", { name: "全部作品", exact: true }).click();
   await expect(page).toHaveURL(/q=/);
   await expect(page.locator(".table-title")).toHaveText([
-    "作品 3",
-    "作品 2",
     "作品 1",
+    "作品 2",
+    "作品 3",
     "作品 4",
   ]);
   await page.goto("/");
@@ -249,7 +265,54 @@ test("保存过程中切换筛选，保存完成后当前列表刷新为最新�
   await expect(page.locator(".table-title")).toHaveText(["作品 1", "作品 3"]);
   finishSave();
   await expect(page.locator(".toast")).toContainText("作品顺序已保存");
-  await expect(page.locator(".table-title")).toHaveText(["作品 3", "作品 1"]);
+  await expect(page.locator(".table-title")).toHaveText(["作品 1", "作品 3"]);
   await expect(page).toHaveURL(/featured=1/);
   expect(state.errors).toEqual([]);
+});
+
+test("作品分类在原位切换，短列表及慢请求不会使标签跳动", async ({ page }) => {
+  const state = await fixture(page, 9);
+  state.projects[0]!.project_type = "video";
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/projects");
+  await expect(page.locator(".project-card")).toHaveCount(9);
+  const nav = page.getByRole("navigation", { name: "作品类型" });
+  const top = () => nav.evaluate((el) => el.getBoundingClientRect().top);
+  await nav.evaluate((el) =>
+    window.scrollTo({
+      top: el.getBoundingClientRect().top + window.scrollY - 64,
+      behavior: "instant",
+    }),
+  );
+  const start = await top();
+  expect(Math.abs(start - 64)).toBeLessThan(2);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/contents?*project_type=software*", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  await nav.getByText("软件作品").click();
+  try {
+    await expect(page.locator(".project-results")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(page.locator(".project-card")).toHaveCount(9);
+    expect(Math.abs((await top()) - start)).toBeLessThan(2);
+  } finally {
+    release();
+  }
+  for (const [label, count] of [
+    ["软件作品", 8],
+    ["视频作品", 1],
+    ["全部作品", 9],
+  ] as const) {
+    if (count !== 8) await nav.getByText(label).click();
+    await expect(page.locator(".project-card")).toHaveCount(count);
+    await page.locator(".project-results").evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+    expect(Math.abs((await top()) - start)).toBeLessThan(2);
+  }
 });

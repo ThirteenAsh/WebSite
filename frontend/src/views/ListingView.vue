@@ -2,7 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, site, errorMessage } from "../lib/api";
-import type { Content, Page } from "../lib/types";
+import {
+  projectFilters as filters,
+  projectFilter,
+  type Content,
+  type Page,
+} from "../lib/types";
 import Icon from "../components/Icon.vue";
 import ContentCard from "../components/ContentCard.vue";
 import Pagination from "../components/Pagination.vue";
@@ -20,19 +25,26 @@ const q = computed(() =>
 const title = computed(
   () =>
     ({
-      projects: "我的开源项目，欢迎来看",
+      projects: "我的作品",
       articles: "这里有一些分享",
       search: "想找些什么呢？",
     })[props.mode],
 );
 const archiveCount = computed(() => {
   if (props.mode === "search") return null;
-  if (!q.value && !loading.value && !error.value) return result.value.total;
+  if (!q.value && !selected.value && !loading.value && !error.value)
+    return result.value.total;
   if (!site.settings || site.error) return null;
   return props.mode === "projects"
     ? site.counts.projects
     : (site.counts.articles ?? null);
 });
+const selected = computed(() =>
+  props.mode === "projects" ? projectFilter(route.query.type) : "",
+);
+// 分类请求完成后再一起更新标题和列表，避免加载期间折叠页面。
+const displayedType = ref<string>();
+const switching = ref(false);
 let request = 0;
 async function load() {
   const id = ++request;
@@ -43,30 +55,48 @@ async function load() {
     loading.value = false;
     return;
   }
+  switching.value =
+    props.mode === "projects" &&
+    displayedType.value !== undefined &&
+    (switching.value || displayedType.value !== selected.value);
   loading.value = true;
   const params = new URLSearchParams({
     page: String(Number(route.query.page) || 1),
     limit: "12",
   });
   if (props.mode === "projects") params.set("kind", "project");
+  if (selected.value) params.set("project_type", selected.value);
   if (props.mode === "articles") params.set("kind", "article");
   if (q.value) params.set("q", q.value);
   try {
     const data = await api<Page<Content>>(`/contents?${params}`);
-    if (id === request) result.value = data;
+    if (id === request) {
+      result.value = data;
+      displayedType.value = selected.value;
+    }
   } catch (e) {
     if (id === request) error.value = errorMessage(e);
   } finally {
-    if (id === request) loading.value = false;
+    if (id === request) {
+      loading.value = false;
+      switching.value = false;
+    }
   }
 }
-watch(() => [props.mode, route.query.q, route.query.page], load, {
-  immediate: true,
-});
+watch(
+  () => [props.mode, selected.value, route.query.q, route.query.page],
+  load,
+  {
+    immediate: true,
+  },
+);
 function search() {
   router.push({
     path: route.path,
-    query: input.value.trim() ? { q: input.value.trim() } : {},
+    query: {
+      q: input.value.trim() || undefined,
+      type: selected.value || undefined,
+    },
   });
 }
 function page(n: number) {
@@ -92,7 +122,7 @@ function page(n: number) {
       <p class="listing-description">
         {{
           mode === "projects"
-            ? "可以给个小小的 Star 吗(๑•̀ω•́๑)✧"
+            ? "写过的软件，拍过的视频。"
             : mode === "articles"
               ? "仅供参考"
               : "在作品、技术笔记和日常记录中搜索。"
@@ -117,14 +147,39 @@ function page(n: number) {
       /><button class="btn primary" type="submit">搜索</button>
     </form>
   </section>
-  <div v-if="loading" class="loading-panel" role="status">正在寻找…</div>
+  <nav v-if="mode === 'projects'" aria-label="作品类型" class="project-filters">
+    <RouterLink
+      v-for="[type, label] in filters"
+      :key="type"
+      class="project-pill"
+      :aria-current="selected === type ? 'page' : undefined"
+      :to="{
+        path: route.path,
+        query: { q: q || undefined, type: type || undefined },
+      }"
+      >{{ label }}</RouterLink
+    >
+  </nav>
+  <div v-if="loading && !switching" class="loading-panel" role="status">
+    正在寻找…
+  </div>
   <div v-else-if="error" class="error-panel" role="alert">
     {{ error }} <button class="text-link" @click="load">重试</button>
   </div>
-  <template v-else-if="mode !== 'search' || q"
-    ><div class="results-heading">
+  <div
+    v-else-if="mode !== 'search' || q"
+    :key="displayedType"
+    :aria-busy="loading"
+    :inert="loading"
+    :class="{ 'project-results': mode === 'projects' }"
+  >
+    <div class="results-heading">
       <span>{{
-        q ? `“${q}” 的搜索结果` : mode === "projects" ? "所有作品" : "所有记录"
+        q
+          ? `“${q}” 的搜索结果`
+          : mode === "projects"
+            ? (filters.find((f) => f[0] === displayedType)?.[1] ?? "所有作品")
+            : "所有记录"
       }}</span
       ><span
         >{{ result.total }}
@@ -151,10 +206,51 @@ function page(n: number) {
         >清除搜索</RouterLink
       >
     </div>
-    <Pagination :page="result.page" :pages="result.pages" @change="page"
-  /></template>
+    <Pagination :page="result.page" :pages="result.pages" @change="page" />
+  </div>
   <div v-else class="empty-panel search-empty">
     <Icon name="search" :size="36" />
     <p>输入一个关键词，开始寻找。</p>
   </div>
 </template>
+
+<style scoped>
+@media (min-width: 901px) {
+  .project-grid :deep(.project-card:not(.video-card)) {
+    padding: 22px 26px;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .project-grid :deep(.project-description) {
+    margin: 7px 0 14px;
+    font-size: 15px;
+    line-height: 1.75;
+  }
+}
+/* 分类只有一张卡片时也给视口留足空间，防止浏览器自动向上修正滚动位置。 */
+.project-results {
+  min-height: calc(100dvh - 80px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .project-results {
+    animation: project-arrive 0.28s ease-out both;
+  }
+  @keyframes project-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+.project-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+.project-filters [aria-current="page"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+</style>

@@ -148,7 +148,7 @@ defineExpose({
       <div>
         <strong>{{ items.length ? "上传队列" : "选择或拖入图片" }}</strong>
         <p class="muted small-text">
-          上传到 {{ destination }} · JPG / PNG / GIF，单张不超过 8 MB
+          上传到 {{ destination }} · JPG / PNG / GIF / WebP，单张不超过 8 MB
         </p>
       </div>
       <label
@@ -161,7 +161,7 @@ defineExpose({
         <input
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/gif"
+          accept="image/jpeg,image/png,image/gif,image/webp"
           aria-label="选择图片文件"
           :disabled="busy || pending.length >= limit"
           @change="selectFiles"

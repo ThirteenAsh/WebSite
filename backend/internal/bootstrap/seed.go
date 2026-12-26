@@ -35,7 +35,7 @@ func SeedDefaults(db *sql.DB) error {
 		}
 		for _, c := range items {
 			var n int
-			if e = tx.QueryRow("SELECT COUNT(*) FROM contents WHERE repo_full_name=?", c.RepoFullName).Scan(&n); e != nil {
+			if e = tx.QueryRow("SELECT COUNT(*) FROM project_github WHERE repo_full_name=?", c.RepoFullName).Scan(&n); e != nil {
 				return e
 			}
 			if n == 0 {

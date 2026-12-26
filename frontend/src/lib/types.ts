@@ -5,7 +5,18 @@ export interface RepoOverrides {
   url?: string | null;
   updated_at?: string | null;
 }
+export const projectFilters = [
+  ["", "全部作品"],
+  ["software", "软件作品"],
+  ["video", "视频作品"],
+] as const;
+export function projectFilter(value: unknown) {
+  return projectFilters.find(([type]) => type === value)?.[0] ?? "";
+}
+
 export interface Content {
+  project_type?: "software" | "video";
+  video?: import("./bilibili").Video;
   article_code?: string;
   id: number;
   kind: "project" | "article" | "moment";
@@ -118,8 +129,10 @@ export const publicKey = (c: ContentLink) =>
   c.kind === "article" ? c.article_code : c.id;
 export const contentPath = (c: ContentLink) =>
   `/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "articles"}/${publicKey(c)}`;
-export const adminContentPath = (c: Pick<Content, "kind" | "id">) =>
-  `/admin/${c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "contents"}/${c.id}`;
+export const adminContentPath = (
+  c: Pick<Content, "kind" | "id" | "project_type">,
+) =>
+  `/admin/${c.project_type === "video" ? "videos" : c.kind === "project" ? "projects" : c.kind === "moment" ? "moments" : "contents"}/${c.id}`;
 export function repoDisplay(c: Content) {
   const v = c.repo_overrides || {};
   return {

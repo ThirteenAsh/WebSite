@@ -29,3 +29,9 @@ var HiddenArticlesSchema string
 
 //go:embed 009_article_codes.sql
 var ArticleCodesSchema string
+
+//go:embed 010_projects.sql
+var ProjectsSchema string
+
+//go:embed 011_featured_order.sql
+var FeaturedOrderSchema string

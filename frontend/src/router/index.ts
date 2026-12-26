@@ -14,11 +14,57 @@ import MomentEditorView from "../views/admin/MomentEditorView.vue";
 import MediaView from "../views/admin/MediaView.vue";
 import SettingsView from "../views/admin/SettingsView.vue";
 
+// 详情页退出动画和异步列表加载期间，页面高度可能不足以恢复历史位置。
+function restoreListPosition(left: number, top: number) {
+  const observer = new ResizeObserver(restore);
+  const timer = window.setTimeout(stop, 5000);
+  const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+  const removeGuard = router.beforeEach(stop);
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timer);
+    removeGuard();
+    for (const event of events) window.removeEventListener(event, stop);
+  }
+  function restore() {
+    if (
+      !document.querySelector(
+        ".public-main .results-heading, .public-main .writing-list, .public-main .writing-empty, .public-main .error-panel",
+      )
+    )
+      return;
+    window.scrollTo({ left, top, behavior: "instant" });
+    if (Math.abs(window.scrollY - top) < 1) stop();
+  }
+  for (const event of events)
+    window.addEventListener(event, stop, { passive: true });
+  observer.observe(document.body);
+}
+
 const router = createRouter({
   history: createWebHistory(),
   scrollBehavior(to, from, saved) {
+    if (
+      saved &&
+      saved.top > 0 &&
+      from.matched.some(
+        (record) => record.components?.default === DetailView,
+      ) &&
+      ["/", "/projects", "/articles", "/search"].includes(to.path)
+    ) {
+      restoreListPosition(saved.left, saved.top);
+      return;
+    }
     if (saved) return saved;
     if (to.fullPath === from.fullPath) return;
+    // 作品分类在原位切换，搜索和翻页仍使用正常的回顶行为。
+    if (
+      to.path === "/projects" &&
+      from.path === to.path &&
+      to.query.type !== from.query.type &&
+      to.query.q === from.query.q
+    )
+      return;
     // 时间线按滚动位置切换开场，不能让上一页的平滑回顶触发它。
     if (to.path === "/timeline") return { top: 0, behavior: "instant" };
     return { top: 0 };
@@ -91,6 +137,22 @@ const router = createRouter({
           meta: { title: "编辑作品", section: "projects" },
         },
         {
+          path: "videos",
+          component: ManageView,
+          props: { section: "videos" },
+          meta: { title: "视频管理", section: "videos" },
+        },
+        {
+          path: "videos/new",
+          component: EditorView,
+          meta: { title: "新建视频", section: "videos" },
+        },
+        {
+          path: "videos/:id",
+          component: EditorView,
+          meta: { title: "编辑视频", section: "videos" },
+        },
+        {
           path: "contents",
           component: ManageView,
           props: { section: "articles" },
@@ -160,6 +222,17 @@ const router = createRouter({
   ],
 });
 router.beforeEach(async (to) => {
+  // 保留原视频管理、精选和新建入口的书签。
+  if (
+    (to.path === "/admin/projects" || to.path === "/admin/projects/new") &&
+    to.query.type === "video"
+  ) {
+    return {
+      path: to.path.replace("/admin/projects", "/admin/videos"),
+      query: { ...to.query, type: undefined, view: undefined },
+      replace: true,
+    };
+  }
   if (to.matched.some((r) => r.meta.admin)) {
     try {
       await session.check();

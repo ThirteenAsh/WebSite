@@ -160,13 +160,17 @@ test("作品独立管理与仓库卡片编辑、隐藏和恢复", async ({ page,
       fullPage: true,
     });
     await publicPage.goto(`/search?q=${encodeURIComponent(marker)}`);
-    await expect(publicPage.locator(".project-repo-name")).toHaveText(
-      "自定义仓库名",
+    await expect(publicPage.locator(".project-card .card-title")).toHaveText(
+      marker,
+    );
+    await expect(publicPage.locator(".project-description")).toHaveText(
+      "单独维护的仓库描述",
     );
     await expect(publicPage.locator(".project-date time")).toHaveText(
       "2026.10.30",
     );
-    await publicPage.goto(`/projects/${id}`);
+    await publicPage.locator(".project-description").click();
+    await expect(publicPage).toHaveURL(new RegExp("/projects/" + id + "$"));
     await expect(publicPage.locator(".repo-panel h2")).toHaveText(
       "自定义仓库名",
     );
@@ -253,10 +257,12 @@ test("公开页面、深浅色和移动端布局", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const featured = await (
-    await page.request.get("/api/contents?kind=project&featured=1&limit=4")
+    await page.request.get(
+      "/api/contents?kind=project&project_type=software&featured=1&limit=4",
+    )
   ).json();
   await page.goto("/");
-  await expect(page.locator(".project-card")).toHaveCount(
+  await expect(page.locator(".home-project-grid .project-card")).toHaveCount(
     featured.items.length,
   );
   await expect(
@@ -276,7 +282,7 @@ test("公开页面、深浅色和移动端布局", async ({ page }) => {
   await page.getByRole("button", { name: "切换为浅色模式" }).click();
   await page.screenshot({ path: "../.local/home-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".project-card")).toHaveCount(
+  await expect(page.locator(".home-project-grid .project-card")).toHaveCount(
     featured.items.length,
   );
   expect(
@@ -291,7 +297,10 @@ test("公开页面、深浅色和移动端布局", async ({ page }) => {
     .getByRole("link", { name: "作品集" })
     .click();
   await expect(page.locator(".project-card")).toHaveCount(4);
-  await page.locator(".project-card .card-title").first().click();
+  await page
+    .locator(".project-card")
+    .first()
+    .click({ position: { x: 12, y: 12 } });
   await expect(page.locator(".repo-panel")).toBeVisible();
   expect(
     await page.evaluate(
@@ -353,7 +362,10 @@ test("Markdown 编辑、草稿隐藏、发布、搜索、点赞和撤回", async
     ).toHaveText("已发布");
     await publicPage.goto(`/search?q=${encodeURIComponent(marker)}`);
     await expect(publicPage.locator(".writing-card h3")).toHaveText(marker);
-    await publicPage.locator(".writing-card .card-title").click();
+    await publicPage
+      .locator(".writing-card")
+      .first()
+      .click({ position: { x: 12, y: 12 } });
     await expect(publicPage).toHaveURL(new RegExp(`/articles/${code}$`));
     await expect(publicPage.locator(".detail-header h1")).toHaveText(marker);
     await expect(publicPage.locator(".detail-body table")).toBeVisible();
@@ -386,6 +398,11 @@ test("Markdown 编辑、草稿隐藏、发布、搜索、点赞和撤回", async
       path: "../.local/article-mobile.png",
       fullPage: true,
     });
+    await publicPage.getByRole("button", { name: "返回上一页" }).click();
+    await expect(publicPage.locator(".writing-card h3")).toHaveText(marker);
+    expect(new URL(publicPage.url()).searchParams.get("q")).toBe(marker);
+    await publicPage.locator(".writing-card .card-title").click();
+    await expect(publicPage.locator(".detail-header h1")).toHaveText(marker);
     await page.getByRole("button", { name: "撤回为草稿" }).click();
     await expect(
       page.locator(".editor-aside .status-badge").first(),
@@ -530,4 +547,150 @@ test("真实 GitHub 公开仓库读取与手动同步", async ({ page }) => {
     path: "../.local/github-desktop.png",
     fullPage: true,
   });
+});
+test("B 站视频作品从粘贴链接到发布、筛选和观看", async ({ page }) => {
+  const marker = "视频作品验收-" + Date.now();
+  await page.route("https://player.bilibili.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Player</p>" }),
+  );
+  await login(page, "/admin/projects");
+  const token = await csrf(page.request);
+  let id = 0,
+    coverID = 0;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "视频管理", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/videos$/);
+    await expect(page.locator(".admin-sidebar nav a.selected")).toHaveText(
+      "视频管理",
+    );
+    await expect(
+      page.getByRole("link", { name: "GitHub 导入与同步" }),
+    ).toHaveCount(0);
+    await page.getByRole("link", { name: "新建视频作品" }).click();
+    await page.locator(".title-input").fill(marker);
+    const source = page.getByLabel("视频链接或 BV 号");
+    await source.fill(
+      "https://www.bilibili.com.example.org/video/BV1B7411m7LV/",
+    );
+    await expect(page.getByRole("button", { name: "预览播放" })).toBeDisabled();
+    await source.fill(
+      "https://www.bilibili.com/video/BV1B7411m7LV/?p=3&spm_id_from=abc",
+    );
+    await expect(source).toHaveValue("BV1B7411m7LV");
+    await expect(page.getByLabel("分 P", { exact: true })).toHaveValue("3");
+    await page.getByLabel("时长（秒").fill("512");
+    const date = page.getByLabel("发布时间", { exact: true });
+    await date.fill("2021-06-12T16:15:10");
+    await page.getByRole("button", { name: "选择封面" }).click();
+    const picker = page.getByRole("dialog", { name: "选择图片", exact: true });
+    await picker.getByRole("button", { name: "上传队列", exact: true }).click();
+    const data = await page.evaluate(() =>
+      document.createElement("canvas").toDataURL("image/webp"),
+    );
+    const input = picker.getByLabel("选择图片文件");
+    await expect(input).toHaveAttribute("accept", /image\/webp/);
+    await input.setInputFiles({
+      name: "poster.webp",
+      mimeType: "image/webp",
+      buffer: Buffer.from(data.split(",")[1]!, "base64"),
+    });
+    const upload = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/admin/uploads") &&
+        r.request().method() === "POST",
+    );
+    await picker.getByRole("button", { name: "开始上传", exact: true }).click();
+    coverID = (await (await upload).json()).id;
+    await picker.getByRole("button", { name: "使用 poster.webp" }).click();
+    await page.getByLabel("默认显示弹幕").check();
+    await page.getByLabel("设为首页精选").check();
+    await page.getByRole("button", { name: "预览播放" }).click();
+    await expect(page.locator(".bili-player iframe")).toBeVisible();
+    await page.getByRole("button", { name: "发布作品", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/videos\/\d+$/);
+    id = Number(page.url().split("/").pop());
+    await page.goto("/admin/projects/" + id);
+    await expect(page).toHaveURL(new RegExp("/admin/videos/" + id + "$"));
+    await expect(date).toHaveValue("2021-06-12T16:15:10");
+    await date.fill("2022-10-02T09:15:12");
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "PUT" &&
+          r.url().endsWith("/api/admin/contents/" + id),
+      ),
+      page.getByRole("button", { name: "保存并更新" }).click(),
+    ]);
+    await page.reload();
+    await expect(date).toHaveValue("2022-10-02T09:15:12");
+    await expect(source).toHaveValue("BV1B7411m7LV");
+    await page.goto("/");
+    await expect(page.locator(".home-video-grid .card-title")).toContainText([
+      marker,
+    ]);
+    await expect(page.locator(".home-project-grid .video-card")).toHaveCount(0);
+    await page.goto("/admin/projects?featured=1&type=video");
+    await expect(page).toHaveURL(/\/admin\/videos\?featured=1$/);
+    await expect(page.locator(".table-title")).toHaveText([marker]);
+    await page.getByRole("link", { name: "全部视频", exact: true }).click();
+    await expect(page.locator(".table-title")).toHaveText([marker]);
+    await page.getByRole("link", { name: "作品管理", exact: true }).click();
+    await expect(page.locator(".table-title").first()).toBeVisible();
+    await expect(
+      page.locator(".table-title").filter({ hasText: marker }),
+    ).toHaveCount(0);
+    await page.getByRole("link", { name: "首页精选", exact: true }).click();
+    await expect(page.locator(".table-title").first()).toBeVisible();
+    await expect(
+      page.locator(".table-title").filter({ hasText: marker }),
+    ).toHaveCount(0);
+    await page.goto("/projects");
+    await page.getByRole("link", { name: "视频作品", exact: true }).click();
+    const card = page.locator(".project-card").filter({ hasText: marker });
+    await expect(card).toContainText("08:32");
+    await expect(card.locator(".project-date")).toHaveCount(0);
+    await expect(card.locator(".video-heading")).toHaveText("视频");
+    await expect(card.locator("time")).toContainText("2022.10.02");
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await card.locator(".project-description").scrollIntoViewIfNeeded();
+    const y = await page.evaluate(() => window.scrollY);
+    await card.locator(".project-description").click();
+    const frame = page.locator(".bili-player iframe");
+    await expect(frame).toBeVisible();
+    const src = new URL((await frame.getAttribute("src"))!);
+    expect(src.origin + src.pathname).toBe(
+      "https://player.bilibili.com/player.html",
+    );
+    expect(Object.fromEntries(src.searchParams)).toEqual({
+      bvid: "BV1B7411m7LV",
+      p: "3",
+      poster: "1",
+      autoplay: "0",
+      danmaku: "1",
+    });
+    await expect(
+      page.getByRole("link", { name: "前往 B 站观看" }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.bilibili.com/video/BV1B7411m7LV/?p=3",
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.getByRole("button", { name: "返回上一页" }).click();
+    await expect(card).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("type")).toBe("video");
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeCloseTo(y, 0);
+  } finally {
+    if (id) await deleteContent(page.request, id, token);
+    if (coverID)
+      await page.request.delete("/api/admin/uploads/" + coverID, {
+        headers: { "X-CSRF-Token": token },
+      });
+  }
 });

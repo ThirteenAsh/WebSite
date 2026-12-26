@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +13,8 @@ import (
 
 // 写入请求只接收可编辑字段，系统时间、统计和 GitHub 元数据由服务端维护。
 type contentInput struct {
+	ProjectType    string               `json:"project_type"`
+	Video          *model.Video         `json:"video"`
 	RepoSource     *string              `json:"repo_source"`
 	RepoSyncPaused *bool                `json:"repo_sync_paused"`
 	PublishedAt    *time.Time           `json:"published_at"`
@@ -36,8 +39,9 @@ type contentInput struct {
 
 func (v contentInput) content() model.Content {
 	c := model.Content{Kind: v.Kind, Label: v.Label, Title: v.Title, Summary: v.Summary, Body: v.Body, CoverURL: v.CoverURL, Images: v.Images, TechStack: v.TechStack, Status: v.Status, Featured: v.Featured, SortOrder: v.SortOrder, DemoURL: v.DemoURL, DocsURL: v.DocsURL, ReleaseURL: v.ReleaseURL}
+	c.ProjectType, c.Video = v.ProjectType, v.Video
 	c.Hidden = v.Kind == "article" && v.Hidden
-	if v.PublishedAt != nil && (v.Kind == "article" || v.Kind == "moment") {
+	if v.PublishedAt != nil && (v.Kind == "article" || v.Kind == "moment" || (v.Kind == "project" && v.ProjectType == "video")) {
 		published := v.PublishedAt.UTC()
 		c.PublishedAt = &published
 	}
@@ -61,6 +65,8 @@ func validURL(value string, image bool) bool {
 	u, e := url.Parse(value)
 	return e == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
 }
+
+var bvidPattern = regexp.MustCompile(`^BV[0-9A-Za-z]{10}$`)
 
 func validateContent(c *model.Content) error {
 	if c.PublishedAt != nil && (c.PublishedAt.Year() < 1000 || c.PublishedAt.Year() > 9999) {
@@ -126,11 +132,34 @@ func validateContent(c *model.Content) error {
 		c.TechStack = []string{}
 	}
 	if c.Kind != "project" {
+		if c.ProjectType != "" || c.Video != nil {
+			return errors.New("只有作品可以关联视频")
+		}
 		c.Featured = false
 		c.RepoOverrides = model.RepoOverrides{}
 		return nil
 	}
-	return validateRepoOverrides(&c.RepoOverrides)
+	if c.ProjectType == "" {
+		c.ProjectType = "software"
+	}
+	switch c.ProjectType {
+	case "software":
+		if c.Video != nil {
+			return errors.New("软件作品不能绑定视频")
+		}
+		return validateRepoOverrides(&c.RepoOverrides)
+	case "video":
+		v := c.Video
+		if v == nil || !bvidPattern.MatchString(v.ID) {
+			return errors.New("请填写有效的 B 站 BV 号")
+		}
+		if v.Page < 1 || v.Page > 10000 || v.Duration < 0 || v.Duration > 2147483647 {
+			return errors.New("视频分 P 或时长超出范围")
+		}
+		return nil
+	default:
+		return errors.New("作品类型无效")
+	}
 }
 
 func validateRepoOverrides(v *model.RepoOverrides) error {

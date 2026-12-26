@@ -14,7 +14,22 @@ import (
 	"thirteenash/internal/repository"
 )
 
+const featuredOrder = "featured_order ASC,published_at DESC,id DESC"
 const projectOrder = "sort_order ASC,published_at DESC,id DESC"
+
+// Rank only IDs before pagination. Software gets positions 1,2,4,5,...;
+// videos get 3,6,9,... . Gaps disappear when one type runs out.
+func mixedProjectQuery(from, clause string) string {
+	return `WITH ranked AS (
+  SELECT id,project_type,ROW_NUMBER() OVER (PARTITION BY project_type ORDER BY ` + projectOrder + `) AS seq
+  ` + from + " WHERE " + clause + `
+ ), positions AS (
+  SELECT id AS item_id, IF(project_type='video',3*seq,seq+((seq-1) DIV 2)) AS slot
+  FROM ranked ORDER BY slot LIMIT ? OFFSET ?
+ )
+ SELECT ` + repository.ContentColumns + repository.ContentFrom + `
+ JOIN positions ON positions.item_id=contents.id ORDER BY positions.slot`
+}
 
 func (a *Server) publicSite(w http.ResponseWriter, r *http.Request) {
 	s, e := a.settings(r.Context())
@@ -56,6 +71,14 @@ func (a *Server) listContents(w http.ResponseWriter, r *http.Request, admin bool
 			args = append(args, kind)
 		}
 	}
+	if typ := r.URL.Query().Get("project_type"); typ != "" {
+		if typ != "software" && typ != "video" {
+			fail(w, 400, "作品类型无效")
+			return
+		}
+		where = append(where, "kind='project' AND project_type=?")
+		args = append(args, typ)
+	}
 	if r.URL.Query().Get("featured") == "1" {
 		where = append(where, "featured=1 AND kind='project'")
 	}
@@ -64,7 +87,9 @@ func (a *Server) listContents(w http.ResponseWriter, r *http.Request, admin bool
 		fail(w, 400, "搜索词最多 100 字")
 		return
 	}
+	countFrom := " FROM contents "
 	if q != "" {
+		countFrom += "LEFT JOIN project_github g ON g.content_id=contents.id "
 		pattern := "%" + strings.NewReplacer("=", "==", "%", "=%", "_", "=_").Replace(q) + "%"
 		where = append(where, `(title LIKE ? ESCAPE '=' OR summary LIKE ? ESCAPE '=' OR body LIKE ? ESCAPE '=' OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(repo_overrides,'$.name')),repo_name) LIKE ? ESCAPE '=' OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(repo_overrides,'$.description')),repo_description) LIKE ? ESCAPE '=')`)
 		for i := 0; i < 5; i++ {
@@ -73,20 +98,27 @@ func (a *Server) listContents(w http.ResponseWriter, r *http.Request, admin bool
 	}
 	clause := strings.Join(where, " AND ")
 	var total int
-	if e := a.db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM contents WHERE "+clause, args...).Scan(&total); e != nil {
+	if e := a.db.QueryRowContext(r.Context(), "SELECT COUNT(*)"+countFrom+"WHERE "+clause, args...).Scan(&total); e != nil {
 		serverError(w, e)
 		return
 	}
 	page := intQuery(r, "page", 1, 1, 1000000)
 	limit := intQuery(r, "limit", 12, 1, 100)
 	order := "published_at DESC,id DESC"
-	if r.URL.Query().Get("kind") == "project" {
+	if r.URL.Query().Get("featured") == "1" && r.URL.Query().Get("project_type") != "" {
+		order = featuredOrder
+	} else if r.URL.Query().Get("kind") == "project" {
 		order = projectOrder
 	} else if admin {
 		order = "updated_at DESC,id DESC"
 	}
 	values := append(append([]any{}, args...), limit, (page-1)*limit)
-	rows, e := a.db.QueryContext(r.Context(), "SELECT "+repository.ContentColumns+" FROM contents WHERE "+clause+" ORDER BY "+order+" LIMIT ? OFFSET ?", values...)
+	query := "SELECT " + repository.ContentColumns + repository.ContentFrom + "WHERE " + clause + " ORDER BY " + order + " LIMIT ? OFFSET ?"
+	params := r.URL.Query()
+	if !admin && params.Get("kind") == "project" && params.Get("project_type") == "" && params.Get("featured") != "1" {
+		query = mixedProjectQuery(countFrom, clause)
+	}
+	rows, e := a.db.QueryContext(r.Context(), query, values...)
 	if e != nil {
 		serverError(w, e)
 		return
@@ -152,7 +184,7 @@ func (a *Server) getContent(w http.ResponseWriter, r *http.Request, admin bool) 
 	if key == nil {
 		return
 	}
-	query := "SELECT " + repository.ContentColumns + " FROM contents WHERE " + where
+	query := "SELECT " + repository.ContentColumns + repository.ContentFrom + "WHERE " + where
 	c, e := repository.ScanContent(a.db.QueryRowContext(r.Context(), query, key))
 	if errors.Is(e, sql.ErrNoRows) {
 		fail(w, 404, "内容不存在或尚未发布")
@@ -252,9 +284,9 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	var kind string
+	var kind, projectType string
 	var published *time.Time
-	e = tx.QueryRowContext(r.Context(), "SELECT kind,published_at FROM contents WHERE id=? FOR UPDATE", id).Scan(&kind, &published)
+	e = tx.QueryRowContext(r.Context(), "SELECT kind,COALESCE(project_type,''),published_at FROM contents WHERE id=? FOR UPDATE", id).Scan(&kind, &projectType, &published)
 	if errors.Is(e, sql.ErrNoRows) {
 		fail(w, 404, "内容不存在")
 		return
@@ -263,26 +295,17 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		serverError(w, e)
 		return
 	}
-	if kind != c.Kind {
+	if kind != c.Kind || projectType != c.ProjectType {
 		fail(w, 400, "已有内容不能更改形式，请新建内容")
 		return
 	}
 	if kind == "project" {
-		if input.RepoSource != nil {
-			if !sourceAvailable(w, r, tx, c, id) {
-				return
-			}
-			_, e = tx.ExecContext(r.Context(), "UPDATE contents SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=? WHERE id=?", c.RepoID, c.RepoFullName, c.RepoName, c.RepoDescription, c.RepoLanguage, c.RepoURL, c.RepoUpdatedAt, id)
-			if e != nil {
-				serverError(w, e)
-				return
-			}
+		if input.RepoSource != nil && !sourceAvailable(w, r, tx, c, id) {
+			return
 		}
-		if input.RepoSyncPaused != nil {
-			if _, e = tx.ExecContext(r.Context(), "UPDATE contents SET repo_sync_paused=? WHERE id=?", c.RepoSyncPaused, id); e != nil {
-				serverError(w, e)
-				return
-			}
+		if e = repository.SaveProject(r.Context(), tx, id, c, input.RepoSource != nil, input.RepoSyncPaused != nil, input.RepoOverrides != nil); e != nil {
+			serverError(w, e)
+			return
 		}
 	}
 	if c.PublishedAt != nil {
@@ -293,9 +316,7 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		published = &now
 	}
 	images, _ := json.Marshal(c.Images)
-	stack, _ := json.Marshal(c.TechStack)
-	overrides, _ := json.Marshal(c.RepoOverrides)
-	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,cover_url=?,images=?,tech_stack=?,status=?,hidden=?,featured=?,sort_order=?,demo_url=?,docs_url=?,release_url=?,published_at=?,repo_overrides=IF(?, ?, repo_overrides) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, stack, c.Status, c.Hidden, c.Featured, c.SortOrder, c.DemoURL, c.DocsURL, c.ReleaseURL, published, input.RepoOverrides != nil, overrides, id)
+	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,cover_url=?,images=?,status=?,hidden=?,featured=?,sort_order=?,published_at=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, c.Status, c.Hidden, c.Featured, c.SortOrder, published, id)
 	if e != nil {
 		serverError(w, e)
 		return

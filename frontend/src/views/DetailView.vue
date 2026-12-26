@@ -13,6 +13,7 @@ import Icon from "../components/Icon.vue";
 import MarkdownBody from "../components/MarkdownBody.vue";
 import Gallery from "../components/Gallery.vue";
 import LikeButton from "../components/LikeButton.vue";
+import BilibiliPlayer from "../components/BilibiliPlayer.vue";
 import RepoPanel from "../components/RepoPanel.vue";
 import { measurePage } from "../lib/traffic";
 import MomentCard from "../components/MomentCard.vue";
@@ -76,6 +77,14 @@ async function load() {
   }
 }
 watch(() => route.path, load, { immediate: true });
+function goBack() {
+  if (window.history.state?.back) {
+    router.back();
+    return;
+  }
+  // 分享链接或新标签页没有站内历史，避免返回到空白页。
+  void router.replace(isProject.value ? "/projects" : "/articles");
+}
 async function share() {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -109,23 +118,25 @@ async function share() {
     class="detail-page"
     :class="{ 'notebook-page': !isProject }"
   >
-    <RouterLink
-      :to="isProject ? '/projects' : '/articles'"
-      class="text-link detail-back"
-      ><Icon name="back" :size="17" />{{
-        isProject ? "全部作品" : "全部记录"
-      }}</RouterLink
-    >
+    <button type="button" class="text-link detail-back" @click="goBack">
+      <Icon name="back" :size="17" />返回上一页
+    </button>
     <header class="detail-header">
       <p class="eyebrow">
-        {{ isProject ? "PROJECT NOTES" : "WORDS & THOUGHTS" }}
+        {{
+          content.video
+            ? "BILIBILI / VIDEO"
+            : isProject
+              ? "PROJECT NOTES"
+              : "WORDS & THOUGHTS"
+        }}
       </p>
       <h1>{{ content.title }}</h1>
       <div class="detail-meta">
         <span
           v-for="(label, i) in labels.length
             ? labels
-            : [isProject ? '独立项目' : '文章']"
+            : [content.video ? '视频作品' : isProject ? '独立项目' : '文章']"
           :key="label"
           class="badge content-tag"
           :class="`tag-tone-${i % 5}`"
@@ -138,13 +149,18 @@ async function share() {
       </div>
       <p v-if="content.summary" class="detail-summary">{{ content.summary }}</p>
     </header>
+    <BilibiliPlayer
+      v-if="content.video"
+      :video="content.video"
+      :title="content.title"
+    />
     <RepoPanel
-      v-if="isProject"
+      v-else-if="isProject"
       :content="content"
       @action="visit?.act($event)"
     />
     <img
-      v-if="content.cover_url"
+      v-if="content.cover_url && !content.video"
       class="detail-cover"
       :src="content.cover_url"
       :alt="content.title"
@@ -155,7 +171,10 @@ async function share() {
           :source="content.body"
           :preview-images="content.kind === 'article'"
         />
-        <p v-if="!content.body && !content.images.length" class="muted">
+        <p
+          v-if="!content.video && !content.body && !content.images.length"
+          class="muted"
+        >
           更多内容，慢慢补上。
         </p>
         <Gallery :images="content.images" />
@@ -164,7 +183,7 @@ async function share() {
         <span v-for="tag in content.tech_stack" :key="tag">{{ tag }}</span>
       </div>
       <div class="detail-end">
-        <span>谢谢你读到这里。</span>
+        <span>{{ content.video ? "感谢观看。" : "谢谢你读到这里。" }}</span>
         <div>
           <LikeButton :content="content" @liked="visit?.act('liked')" /><button
             class="text-link"

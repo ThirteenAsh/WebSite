@@ -19,7 +19,7 @@ var repoSourcePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za
 
 // 仅显式更改来源时访问 GitHub，避免正常编辑受网络或限流影响。
 func (a *Server) resolveSource(w http.ResponseWriter, r *http.Request, input contentInput, c *model.Content) bool {
-	if c.Kind != "project" {
+	if c.ProjectType != "software" {
 		return true
 	}
 	if input.RepoSyncPaused != nil {
@@ -60,7 +60,7 @@ func sourceAvailable(w http.ResponseWriter, r *http.Request, tx *sql.Tx, c model
 		return true
 	}
 	var taken bool
-	if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM contents WHERE (repo_id=? OR repo_full_name=?) AND id<>?)", *c.RepoID, c.RepoFullName, id).Scan(&taken); err != nil {
+	if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM project_github WHERE (repo_id=? OR repo_full_name=?) AND content_id<>?)", *c.RepoID, c.RepoFullName, id).Scan(&taken); err != nil {
 		serverError(w, err)
 		return false
 	}
@@ -85,7 +85,7 @@ func (a *Server) githubRepos(w http.ResponseWriter, r *http.Request) {
 		fail(w, 502, e.Error())
 		return
 	}
-	rows, e := a.db.QueryContext(r.Context(), "SELECT id,repo_id,repo_full_name FROM contents WHERE kind='project' AND (repo_id IS NOT NULL OR repo_full_name<>'')")
+	rows, e := a.db.QueryContext(r.Context(), "SELECT content_id,repo_id,repo_full_name FROM project_github WHERE (repo_id IS NOT NULL OR repo_full_name<>'')")
 	if e != nil {
 		serverError(w, e)
 		return
@@ -159,7 +159,7 @@ func (a *Server) importRepos(w http.ResponseWriter, r *http.Request) {
 	for _, id := range body.IDs {
 		repo := available[id]
 		var n int
-		if e = tx.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM contents WHERE repo_id=? OR repo_full_name=?", id, repo.FullName).Scan(&n); e != nil {
+		if e = tx.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM project_github WHERE repo_id=? OR repo_full_name=?", id, repo.FullName).Scan(&n); e != nil {
 			serverError(w, e)
 			return
 		}
@@ -199,7 +199,7 @@ func (a *Server) syncRepos(ctx context.Context, trigger string) (syncResult, err
 		return result, errSyncRunning
 	}
 	defer a.syncMu.Unlock()
-	rows, e := a.db.QueryContext(ctx, "SELECT id,repo_full_name FROM contents WHERE kind='project' AND repo_full_name<>'' AND repo_sync_paused=0")
+	rows, e := a.db.QueryContext(ctx, "SELECT content_id,repo_full_name FROM project_github WHERE repo_full_name<>'' AND repo_sync_paused=0")
 	if e != nil {
 		return result, e
 	}
@@ -239,7 +239,7 @@ func (a *Server) syncRepos(ctx context.Context, trigger string) (syncResult, err
 			result.Errors = append(result.Errors, t.Name+": 仓库已非公开，保留上次信息")
 			continue
 		}
-		_, e = a.db.ExecContext(ctx, `UPDATE contents SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=?,updated_at=updated_at WHERE id=? AND repo_full_name=? AND repo_sync_paused=0`, repo.ID, repo.FullName, repo.Name, repo.Description, repo.Language, repo.HTMLURL, repo.PushedAt, t.ID, t.Name)
+		_, e = a.db.ExecContext(ctx, `UPDATE project_github SET repo_id=?,repo_full_name=?,repo_name=?,repo_description=?,repo_language=?,repo_url=?,repo_updated_at=? WHERE content_id=? AND repo_full_name=? AND repo_sync_paused=0`, repo.ID, repo.FullName, repo.Name, repo.Description, repo.Language, repo.HTMLURL, repo.PushedAt, t.ID, t.Name)
 		if e != nil {
 			return result, e
 		}

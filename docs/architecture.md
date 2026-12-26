@@ -53,7 +53,10 @@ scripts/
 | `admins` | 唯一站主的登录账号和密码哈希 | 用户名唯一，不开放注册 |
 | `sessions` | 登录 token 哈希、CSRF token、会话有效期 | 关联管理员，删除管理员级联清理 |
 | `settings` | 个人介绍、首页文案、头像、GitHub 配置 | 固定一行 JSON 配置 |
-| `contents` | 作品、长文章、短动态 | `kind` 区分三种形式；`status` 区分草稿/发布；`repo_id` 唯一 |
+| `contents` | 作品、长文章、短动态 | 共享正文、图片、发布状态、排序和统计，作品通过 `project_type` 区分 software 和 video |
+| `project_software` | 技术栈、演示、文档和下载 | 主键 content_id 关联 contents |
+| `project_github` | 仓库同步信息、暂停标记和手动覆盖 | 主键 content_id 关联 project_software，repo_id 唯一 |
+| `project_video` | B 站 BV 号、分 P、时长（秒）、自动播放和弹幕 | 主键 content_id 关联 contents |
 | `content_likes` | 每个浏览器的点赞状态 | 内容 ID＋浏览器哈希联合主键；删除内容级联清理 |
 | `content_views` | 最近一次计数时间 | 内容 ID＋浏览器哈希联合主键；删除内容级联清理 |
 | `uploads` | 图片文件名、类型、尺寸和大小 | 原图在本地文件目录，数据库不保存二进制图片 |
@@ -61,11 +64,17 @@ scripts/
 
 公开接口的列表、详情和互动都在服务端约束 `status='published'`。前端路由检查只负责体验，后台接口另有会话和 CSRF 检查。
 
+作品扩展数据和主表同事务写入，外键级联删除。旧软件客户端省略作品类型时默认 software，已保存的类型不能切换。公开列表支持 `?kind=project&project_type=video` 和 software。后台在“视频管理 → 新建视频作品”粘贴完整视频链接或 BV 号，封面由本站管理。列表只加载封面，详情和后台预览使用 [B 站官方外链播放器](https://player.bilibili.com/)。若部署层设置了 CSP，请在 frame-src 中允许 https://player.bilibili.com。本站浏览量统计详情访问，不代表播放次数。
+
+首页“我的一些作品”和“我的一些视频”分别查询 software 和 video 的已发布精选，各取前四件。011 迁移把原有作品的 sort_order 复制到 featured_order，之后编辑作品和普通排序都不改动精选顺序。后台“作品管理”（`/admin/projects`）和“视频管理”（`/admin/videos`）分别管理软件与视频，各自的“首页精选”均支持拖动和上下移动。
+
 公开文章使用 `/articles/:article_code`。后端启动时执行 009 迁移，给已有文章（包括隐藏文章和草稿）补齐固定短码。短码由字母 a 和 12 个随机字节的 Base64URL 编码组成，按区分大小写的唯一索引查询。文章详情、浏览和点赞接口均使用短码，旧数字文章链接失效，已分享的链接需重新复制。后台编辑、统计和关联表继续使用数字主键。
 
 文章与日常各有独立的前台、后台入口：`/articles` 与 `/admin/contents` 仅显示文章；`/moments` 与 `/admin/moments` 仅显示日常。日常使用独立的编辑器和动态组件，保存时仅提交 `kind/body/images/status`；服务端移除日常的标题、标记、摘要、封面等文章字段，保留有序的 0–9 张配图，文字和图片不能同时为空。旧日常的 `/articles/:id`、`/admin/contents/:id` 以及新建入口 `?kind=moment` 会转到对应日常页面，不需要数据库迁移。
 
 `GET /site` 的数量分别提供 `articles` 和 `moments`，并保留两者合计的 `writings`。统一搜索仍可查询全部形式；首页通过 `kind=writing` 混合请求文章与日常，按首次发布时间倒序首屏加载五条记录，继续下滑自动追加。日常列表每批十二条，也使用滚动加载；追加失败保留已有内容并提供手动重试，抵达末页停止请求。
+
+图片上传接受 JPG、PNG、GIF 和 WebP，校验真实图片格式后统一重新编码为静态 WebP，单张上限 8 MB。视频作品可在编辑页设置发布时间，按北京时间输入和显示。
 
 图片分类的日常返回最多 2000 字符的 `body_preview` 和 `image_count`，前端去除 Markdown 标记后展示正文摘要；纯图片日常展示图片数量。图片旋转按 90° 左右调整并持久保存，`uploads.revision` 每次递增，图片地址附带 `?v=` 版本以刷新缓存，同一事务更新正文、封面、配图和站点头像引用。WebP 使用无损重编码；旧 GIF 不进行旋转，避免丢失可能存在的动画。
 
@@ -96,7 +105,7 @@ scripts/
 | `PUT /admin/password` | 修改密码、注销全部会话 |
 | `GET /admin/dashboard` | 内容状态与互动统计、上次同步结果 |
 | `GET/POST /admin/contents` | 管理列表、新建内容 |
-| `PUT /admin/projects/order` | `{ "ids": [...] }` 保存本页或筛选后的作品顺序；事务内仅重排这些作品的位置，其他作品保留位置 |
+| `PUT /admin/projects/order` | `{ "ids": [...] }` 保存本页或筛选后的作品顺序；传入 `featured_type`（software 或 video）时仅重排对应的首页精选，省略时调整普通列表 |
 | `GET/PUT/DELETE /admin/contents/{id}` | 读取/编辑/删除；发布和撤回均通过 PUT 的 status 字段 |
 | `GET/PUT /admin/settings` | 读取和修改站点信息 |
 | `GET /admin/github/repos` | 用户公开仓库及导入状态 |

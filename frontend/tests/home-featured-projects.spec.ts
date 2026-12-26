@@ -41,11 +41,14 @@ for (const featuredCount of [3, 0]) {
       if (url.pathname === "/api/contents") {
         const isProject = url.searchParams.get("kind") === "project";
         if (isProject) projectQueries.push(url.search);
-        const items = isProject
-          ? url.searchParams.get("featured") === "1"
-            ? featured
-            : projects
-          : [];
+        const items =
+          url.searchParams.get("project_type") === "video"
+            ? []
+            : isProject
+              ? url.searchParams.get("featured") === "1"
+                ? featured
+                : projects
+              : [];
         return route.fulfill({
           json: {
             items,
@@ -64,7 +67,11 @@ for (const featuredCount of [3, 0]) {
     await expect(page.locator(".home-project-grid .card-title h3")).toHaveText(
       featured.map((project) => project.title),
     );
-    expect(projectQueries).toEqual(["?kind=project&featured=1&limit=4"]);
+    await expect(page.locator("#videos-title")).toContainText("我的一些视频");
+    expect(projectQueries).toEqual([
+      "?kind=project&project_type=software&featured=1&limit=4",
+      "?kind=project&project_type=video&featured=1&limit=4",
+    ]);
     if (!featuredCount) {
       await expect(
         page.getByText("这里会放上值得分享的作品。", { exact: true }),
