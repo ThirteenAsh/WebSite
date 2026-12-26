@@ -50,81 +50,88 @@ async function fixture(page: Page) {
   return state;
 }
 
-test("文章原文和渲染互斥显示，切换保留光标，预览模式仍能保存 Markdown", async ({
+test("后台和发布页渲染 HTML、Mermaid，切换主题和保存保留源码", async ({
   page,
 }) => {
   const state = await fixture(page);
+  const source =
+    state.article.body +
+    "\n\n```js\nconst answer = 42;\n```" +
+    "\n\n<details><summary>详情</summary><mark>标记</mark></details>\n\n```mermaid\nflowchart TD\n A --> B\n```";
+  state.article.body = source;
+  await page.route("**/api/contents/aG5km_Dq8Lx3-9Fp2", (route) =>
+    route.fulfill({ json: state.article }),
+  );
+  await page.route("**/api/site", (route) =>
+    route.fulfill({ json: { settings: null, counts: {} } }),
+  );
+  await page.route("**/api/visitor", (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
+  await page.route("**/api/contents/*/view", (route) =>
+    route.fulfill({ json: { view_count: 1 } }),
+  );
   await page.goto("/admin/contents/42");
-  const source = page.getByRole("textbox", {
-    name: "Markdown 正文",
-    exact: true,
-  });
-  const preview = page.locator(".editor-preview");
-  const toggle = page.getByRole("tab", {
-    name: "预览",
-    exact: true,
-  });
-  const write = page.getByRole("tab", { name: "编写", exact: true });
-  await expect(source).toHaveValue(state.article.body);
-  await expect(source).toBeVisible();
-  await expect(preview).toBeHidden();
-  await expect(write).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("修改已保存", { exact: false })).toBeVisible();
-  const widths = await page.locator(".editor-single").evaluate((el) => ({
-    body: el.getBoundingClientRect().width,
-    source: el.querySelector(".editor-source")!.getBoundingClientRect().width,
-  }));
-  expect(Math.abs(widths.body - widths.source)).toBeLessThan(1);
-  await source.evaluate((el: HTMLTextAreaElement) => {
-    el.focus();
-    el.setSelectionRange(3, 7);
-  });
-  await page.locator(".markdown-editor").screenshot({
-    path: "../.local/article-editor-source.png",
-    animations: "disabled",
-  });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-selected", "true");
-  await expect(source).toBeHidden();
-  await expect(preview).toBeVisible();
-  await expect(preview.locator("h2")).toHaveText("预览标题");
-  await expect(preview.locator("strong")).toHaveText("加粗文字");
-  await expect(preview.locator("table")).toBeVisible();
-  await expect(preview.locator("script")).toHaveCount(0);
-  await expect(preview.locator(".gallery img")).toHaveCount(1);
-  await expect(
-    page.getByRole("button", { name: "插入加粗", exact: true }),
-  ).toBeHidden();
-  await expect(page.getByText("修改已保存", { exact: false })).toBeVisible();
-  await page.locator(".markdown-editor").screenshot({
-    path: "../.local/article-editor-preview.png",
-    animations: "disabled",
-  });
-  await toggle.focus();
-  await toggle.press("ArrowLeft");
-  await expect(write).toBeFocused();
-  await expect(source).toBeVisible();
-  await expect(preview).toBeHidden();
-  expect(
-    await source.evaluate((el: HTMLTextAreaElement) => [
-      el.selectionStart,
-      el.selectionEnd,
-    ]),
-  ).toEqual([3, 7]);
-  await expect(source).toHaveValue(state.article.body);
-  await expect(
-    page.getByRole("button", { name: "插入加粗", exact: true }),
-  ).toBeEnabled();
-  await source.fill("需要加粗");
-  await source.selectText();
-  await page.getByRole("button", { name: "插入加粗", exact: true }).click();
-  await expect(source).toHaveValue("**需要加粗**");
-  await toggle.click();
-  await expect(preview.locator("strong")).toHaveText("需要加粗");
-  await page.keyboard.press("Control+s");
-  await expect.poll(() => state.saved.length).toBe(1);
-  expect(state.saved[0]!.body).toBe("**需要加粗**");
-  await expect(page.getByText("修改已保存", { exact: false })).toBeVisible();
+  const preview = page.locator(".md-editor-preview");
+  for (const mode of ["edit", "published"]) {
+    await expect(
+      preview.locator("details summary:not(.md-editor-code-head)"),
+    ).toHaveText("详情");
+    await expect(preview.locator("script")).toHaveCount(0);
+    await expect(preview.locator("table")).toBeVisible();
+    await expect(
+      preview.locator(".md-editor-mermaid svg.mermaid"),
+    ).toBeVisible();
+    if (mode === "edit") {
+      await page.getByLabel("正文主题").selectOption("github");
+      await expect(
+        page.getByText("有未保存的修改", { exact: false }),
+      ).toBeVisible();
+      await page.getByLabel("代码主题").selectOption("atom");
+      await expect(preview.locator(".hljs-keyword")).toHaveCSS(
+        "color",
+        "rgb(166, 38, 164)",
+      );
+      await page.getByLabel("编辑器明暗").selectOption("dark");
+      await expect(preview).toHaveClass(/github-theme/);
+      await expect(
+        preview.locator(".md-editor-mermaid svg.mermaid"),
+      ).toBeVisible();
+      const editor = page.getByLabel("Markdown 正文");
+      await editor.press("Control+End");
+      await editor.press("Enter");
+      await editor.press("Enter");
+      await page.keyboard.insertText("图后补充");
+      await expect(preview).toContainText("图后补充");
+      await expect(preview.locator("svg.mermaid")).toBeVisible();
+      await editor.press("Control+s");
+      await expect.poll(() => state.saved.length).toBe(1);
+      await page.getByRole("button", { name: "发布内容" }).click();
+      await expect.poll(() => state.saved.length).toBe(2);
+      expect(state.saved.map((item) => [item.status, item.body])).toEqual([
+        ["draft", source + "\n\n图后补充"],
+        ["published", source + "\n\n图后补充"],
+      ]);
+      for (const article of state.saved) {
+        expect(article.preview_theme).toBe("github");
+        expect(article.code_theme).toBe("atom");
+      }
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await expect(page.getByLabel("代码主题")).toHaveValue("atom");
+      await expect(page.getByLabel("正文主题")).toHaveValue("github");
+      await expect(page.getByLabel("编辑器明暗")).toHaveValue("light");
+      await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
+      await expect(preview).toHaveClass(/github-theme/);
+      await expect(preview.locator(".hljs-keyword")).toHaveCSS(
+        "color",
+        "rgb(166, 38, 164)",
+      );
+    }
+  }
+  await page.goto("/admin/contents/new");
+  await expect(page.getByLabel("正文主题")).toHaveValue("default");
+  await expect(page.getByLabel("代码主题")).toHaveValue("github");
   expect(state.errors).toEqual([]);
 });
 
@@ -153,7 +160,7 @@ test("中文标点后紧接汉字时，文章详情和编辑预览都能正确�
   );
 
   await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
-  const articleBody = page.locator(".detail-body .markdown");
+  const articleBody = page.locator(".detail-body .article-body");
   const expected = [
     "为什么打开另一个启动器，游戏不见了！",
     "不要把启动器本体放在桌面！！",
@@ -169,27 +176,14 @@ test("中文标点后紧接汉字时，文章详情和编辑预览都能正确�
   ]);
 
   await page.goto("/admin/contents/42");
-  await expect(
-    page.getByRole("textbox", { name: "Markdown 正文" }),
-  ).toHaveValue(state.article.body);
-  await page.getByRole("tab", { name: "预览", exact: true }).click();
-  await expect(page.locator(".editor-preview .markdown strong")).toHaveText(
-    expected,
-  );
+  await expect(page.locator(".md-editor-preview strong")).toHaveText(expected);
   expect(state.errors).toEqual([]);
 });
 
-test("新文章可查看空预览，预览不触发修改提醒，作品编辑仍保持并排", async ({
-  page,
-}) => {
+test("新文章打开不触发修改提醒，作品编辑仍保持并排", async ({ page }) => {
   const state = await fixture(page);
   await page.goto("/admin/contents/new");
-  const toggle = page.getByRole("tab", {
-    name: "预览",
-    exact: true,
-  });
-  await toggle.click();
-  await expect(page.locator(".preview-placeholder")).toBeVisible();
+  await expect(page.getByLabel("Markdown 正文")).toBeVisible();
   await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/contents$/);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -197,11 +191,13 @@ test("新文章可查看空预览，预览不触发修改提醒，作品编辑�
   await page
     .getByRole("textbox", { name: "Markdown 正文", exact: true })
     .fill("未保存的正文");
-  await toggle.click();
+
   await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await page.getByRole("button", { name: "继续编辑", exact: true }).click();
-  await expect(toggle).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".preview-body")).toContainText("未保存的正文");
+
+  await expect(page.locator(".md-editor-preview")).toContainText(
+    "未保存的正文",
+  );
   await page.getByRole("button", { name: "返回上一页", exact: true }).click();
   await page
     .getByRole("button", { name: "放弃修改并离开", exact: true })
@@ -211,16 +207,13 @@ test("新文章可查看空预览，预览不触发修改提醒，作品编辑�
     page.getByRole("textbox", { name: "Markdown 正文", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".editor-preview")).toBeVisible();
-  await expect(toggle).toHaveCount(0);
+  await expect(page.locator(".article-composer")).toHaveCount(0);
   expect(state.errors).toEqual([]);
 });
 
-test("从图片库选图或本机上传后保留正文中间的光标和滚动位置", async ({
-  page,
-}) => {
+test("从图片库选图或本机上传后保留正文中间的光标", async ({ page }) => {
   const state = await fixture(page);
-  const lines = Array.from({ length: 120 }, (_, i) => `第 ${i + 1} 行正文`);
-  state.article.body = lines.join("\n");
+  state.article.body = "前文后文";
   await page.route("**/api/admin/uploads/groups", (route) =>
     route.fulfill({ json: [state.article] }),
   );
@@ -240,26 +233,15 @@ test("从图片库选图或本机上传后保留正文中间的光标和滚动�
   });
   await page.goto("/admin/contents/42");
   const source = page.getByRole("textbox", { name: "Markdown 正文" });
-  await expect(source).toHaveValue(state.article.body);
   const insertImage = page.getByRole("button", {
     name: "插入图片",
     exact: true,
   });
-  await insertImage.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollTo({ top: 160, behavior: "instant" }));
+  await source.press("Control+Home");
+  await source.press("ArrowRight");
+  await source.press("ArrowRight");
   let body = state.article.body;
-  let cursor = body.indexOf(lines[49]!) + lines[49]!.length;
-  const scrollBefore = await source.evaluate(
-    (el: HTMLTextAreaElement, cursor) => {
-      el.focus({ preventScroll: true });
-      el.setSelectionRange(cursor, cursor);
-      el.scrollTop = 46 * parseFloat(getComputedStyle(el).lineHeight);
-      return { editor: el.scrollTop, page: window.scrollY };
-    },
-    cursor,
-  );
-  expect(scrollBefore.editor).toBeGreaterThan(0);
-
+  let cursor = 2;
   const dialog = page.getByRole("dialog", { name: "选择图片" });
   for (const { url, choose } of [
     {
@@ -293,98 +275,73 @@ test("从图片库选图或本机上传后保留正文中间的光标和滚动�
     const image = `\n![图片](${url})\n`;
     body = body.slice(0, cursor) + image + body.slice(cursor);
     cursor += image.length;
-    await expect(source).toHaveValue(body);
     await expect(source).toBeFocused();
-    expect(
-      await source.evaluate((el: HTMLTextAreaElement) => ({
-        start: el.selectionStart,
-        end: el.selectionEnd,
-        editor: el.scrollTop,
-        page: window.scrollY,
-      })),
-    ).toEqual({ start: cursor, end: cursor, ...scrollBefore });
+    await source.press("Control+s");
+    await expect.poll(() => state.article.body).toBe(body);
   }
   expect(state.errors).toEqual([]);
 });
 
-test("正文框随已保存内容和长文输入调整高度，超出上限在框内滚动", async ({
+test("图片只调整选中项，拖拽后保存并在发布页恢复宽度和对齐", async ({
   page,
 }) => {
   const state = await fixture(page);
-  const lines = Array.from({ length: 120 }, (_, i) => `第 ${i + 1} 行正文`);
-  state.article.body = lines.slice(0, 18).join("\n");
-  await page.goto("/admin/contents/42");
-  const source = page.getByRole("textbox", { name: "Markdown 正文" });
-  await expect(source).toHaveValue(state.article.body);
-  const fittedHeight = await source.evaluate((el) => el.offsetHeight);
-  expect(fittedHeight).toBeGreaterThan(400);
-  expect(fittedHeight).toBeLessThan(780);
-
-  await source.fill(lines.join("\n"));
-  expect(await source.evaluate((el) => el.offsetHeight)).toBe(780);
-  await page.setViewportSize({ width: 1440, height: 720 });
-  expect(await source.evaluate((el) => el.offsetHeight)).toBe(540);
-  expect(await source.evaluate((el) => el.scrollHeight)).toBeGreaterThan(540);
-  await source.fill("短正文");
-  expect(await source.evaluate((el) => el.offsetHeight)).toBeLessThan(
-    fittedHeight,
+  const first = "![重复](/avatar.jpg)";
+  const prefix = "`" + first + "`\n\n" + first + "\n\n";
+  state.article.body = prefix + first + "\n**下一行**";
+  await page.route("**/api/contents/aG5km_Dq8Lx3-9Fp2", (route) =>
+    route.fulfill({ json: state.article }),
   );
-  expect(state.errors).toEqual([]);
-});
-
-test("正文右下角可拖动调整高度，切换预览后保留大小和文字", async ({ page }) => {
-  const state = await fixture(page);
-  state.article.body = Array.from(
-    { length: 18 },
-    (_, i) => `第 ${i + 1} 行正文`,
-  ).join("\n");
-  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.route("**/api/site", (route) =>
+    route.fulfill({ json: { settings: null, counts: {} } }),
+  );
+  await page.route("**/api/visitor", (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
+  await page.route("**/api/contents/*/view", (route) =>
+    route.fulfill({ json: { view_count: 1 } }),
+  );
   await page.goto("/admin/contents/42");
-  const source = page.getByRole("textbox", {
-    name: "Markdown 正文",
-    exact: true,
-  });
-  await expect(source).toHaveValue(state.article.body);
-  await source.scrollIntoViewIfNeeded();
-  const original = (await source.boundingBox())!;
-  async function resize(delta: number) {
-    const bounds = (await source.boundingBox())!;
-    await page.mouse.move(
-      bounds.x + bounds.width - 4,
-      bounds.y + bounds.height - 4,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      bounds.x + bounds.width - 4,
-      bounds.y + bounds.height - 4 + delta,
-      { steps: 12 },
-    );
-    await page.mouse.up();
-  }
-  await resize(120);
-  await expect
-    .poll(async () => (await source.boundingBox())!.height)
-    .toBeGreaterThan(original.height + 80);
-  const expanded = (await source.boundingBox())!;
-  expect(Math.abs(expanded.width - original.width)).toBeLessThan(1);
-  await page.getByRole("tab", { name: "预览", exact: true }).click();
-  await page.getByRole("tab", { name: "编写", exact: true }).click();
-  await expect
-    .poll(async () =>
-      Math.abs((await source.boundingBox())!.height - expanded.height),
-    )
-    .toBeLessThan(1);
-  await source.scrollIntoViewIfNeeded();
-  await resize(-90);
-  await expect
-    .poll(async () => (await source.boundingBox())!.height)
-    .toBeLessThan(expanded.height - 60);
-  await expect(source).toHaveValue(state.article.body);
-  await expect(page.getByText("修改已保存", { exact: false })).toBeVisible();
-  await source.dispatchEvent("paste");
-  await source.fill(`${state.article.body}\n`.repeat(4));
-  expect(await source.evaluate((el) => el.offsetHeight)).toBe(780);
-  expect(state.saved).toEqual([]);
+  const preview = page.locator(".md-editor-preview");
+  const photo = preview.locator("img").nth(1);
+  await photo.click();
+  const bar = page.getByRole("group", { name: "图片布局" });
+  await bar.getByText("50%", { exact: true }).first().click();
+  await expect(photo).toHaveAttribute("width", "50%");
+  await bar.getByText("右对齐").click();
+  await expect(photo).toHaveAttribute("data-align", "right");
+  await expect(preview.locator("strong")).toHaveText("下一行");
+  const handle = page.getByRole("button", { name: "拖动左下角缩放" });
+  await handle.hover();
+  const box = (await handle.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x - 35, box.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect(photo).toHaveAttribute("width", /^[6-8]\d%$/);
+  const width = await photo.getAttribute("width");
+  await page.getByRole("button", { name: "发布内容" }).click();
+  await expect.poll(() => state.saved.length).toBe(1);
+  expect(state.article.body).toBe(
+    prefix +
+      '<img src="/avatar.jpg" alt="重复" width="' +
+      width +
+      '" data-align="right">\n**下一行**',
+  );
+  await page.reload();
+  await expect(photo).toHaveAttribute("width", width!);
+  await photo.click();
+  await bar.getByText("左对齐").click();
+  await expect(photo).toHaveAttribute("data-align", "left");
+  await bar.getByText("居中").click();
+  await expect(photo).toHaveAttribute("data-align", "center");
+  await page.goto("/articles/aG5km_Dq8Lx3-9Fp2");
+  await expect(photo).toHaveAttribute("width", width!);
+  await expect(photo).toHaveCSS("margin-right", "0px");
+  expect(
+    await photo.evaluate((img) => parseFloat(getComputedStyle(img).marginLeft)),
+  ).toBeGreaterThan(0);
+  await photo.click();
+  await expect(page.getByRole("dialog", { name: "图片预览" })).toBeVisible();
   expect(state.errors).toEqual([]);
 });
 

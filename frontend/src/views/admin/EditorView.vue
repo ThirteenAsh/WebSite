@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -43,7 +44,11 @@ const route = useRoute(),
   baseline = ref(""),
   stack = ref("");
 let savedSource = "";
-const preview = ref(false);
+const ArticleEditor = defineAsyncComponent(
+  () => import("../../components/ArticleEditor.vue"),
+);
+const articleEditor = ref<InstanceType<typeof ArticleEditor>>();
+const uploading = ref(false);
 const textarea = ref<HTMLTextAreaElement>(),
   picker = ref<InstanceType<typeof MediaPicker>>(),
   imageTarget = ref<"body" | "gallery">("body");
@@ -68,21 +73,11 @@ const listPath = computed(() =>
       ? "/admin/projects"
       : "/admin/contents",
 );
-function navigateEditorTab(event: KeyboardEvent) {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  event.preventDefault();
-  const tabs = (event.currentTarget as HTMLElement).parentElement;
-  preview.value =
-    event.key === "Home" ? false : event.key === "End" ? true : !preview.value;
-  nextTick(() =>
-    tabs?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus(),
-  );
-}
 async function load() {
   loading.value = true;
   pendingUploads.clear();
   error.value = "";
-  preview.value = false;
+
   try {
     content.value = route.params.id
       ? await api<Content>(`/admin/contents/${route.params.id}`)
@@ -117,7 +112,7 @@ watch(() => [route.params.id, route.query.kind, route.meta.section], load, {
   immediate: true,
 });
 async function save(status: Content["status"]) {
-  if (busy.value) return;
+  if (busy.value || uploading.value) return;
   const c = JSON.parse(JSON.stringify(content.value)) as Content;
   c.label = splitLineTags(c.label).join("\n");
   if (c.repo_overrides.language != null) {
@@ -216,15 +211,11 @@ function rememberUpload(image: Upload) {
 }
 function selectedImage(url: string) {
   if (imageTarget.value === "body") {
-    if (imagePosition) insert(`\n![图片](${url})\n`, "", imagePosition);
+    if (!isProject.value) articleEditor.value?.insertImage(url);
+    else if (imagePosition) insert(`\n![图片](${url})\n`, "", imagePosition);
     imagePosition = undefined;
   } else if (content.value.images.length < 9) content.value.images.push(url);
   else void showError("最多添加 9 张配图", "配图数量已达上限");
-}
-function resetArticleBodyHeight() {
-  if (!isProject.value && CSS.supports("field-sizing", "content")) {
-    textarea.value?.style.removeProperty("height");
-  }
 }
 function beforeUnload(e: BeforeUnloadEvent) {
   if (dirty.value) {
@@ -234,6 +225,7 @@ function beforeUnload(e: BeforeUnloadEvent) {
 }
 function keyboard(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    if (e.defaultPrevented) return;
     e.preventDefault();
     if (document.querySelector("dialog[open]")) return;
     if (!loading.value && !error.value) save(content.value.status);
@@ -312,13 +304,17 @@ onBeforeRouteUpdate((to, from) => {
           target="_blank"
           class="btn secondary"
           >查看页面<Icon name="arrow" :size="16" /></RouterLink
-        ><button class="btn secondary" :disabled="busy" @click="save('draft')">
+        ><button
+          class="btn secondary"
+          :disabled="busy || uploading"
+          @click="save('draft')"
+        >
           {{
             content.status === "published" ? "撤回为草稿" : "保存草稿"
           }}</button
         ><button
           class="btn primary"
-          :disabled="busy"
+          :disabled="busy || uploading"
           @click="save('published')"
         >
           <Icon name="check" :size="17" />{{
@@ -381,47 +377,24 @@ onBeforeRouteUpdate((to, from) => {
           :title="content.title"
         />
         <RepoCardEditor v-else-if="isProject" v-model="content" />
-        <section
-          class="admin-panel markdown-editor"
-          :class="{ 'markdown-editor--article': !isProject }"
-        >
+        <ArticleEditor
+          v-if="!isProject"
+          ref="articleEditor"
+          v-model="content.body"
+          v-model:preview-theme="content.preview_theme"
+          v-model:code-theme="content.code_theme"
+          :busy="busy"
+          :content-id="content.id"
+          @pick="pick('body')"
+          @uploaded="rememberUpload"
+          @uploading="uploading = $event"
+          @save="save(content.status)"
+        />
+        <section v-else class="admin-panel markdown-editor">
           <div class="editor-toolbar">
-            <div
-              v-if="!isProject"
-              class="editor-write-tabs"
-              role="tablist"
-              aria-label="正文编辑模式"
-            >
-              <button
-                id="markdown-write-tab"
-                type="button"
-                role="tab"
-                :aria-selected="!preview"
-                aria-controls="markdown-write-panel"
-                :tabindex="preview ? -1 : 0"
-                @click="preview = false"
-                @keydown="navigateEditorTab"
-              >
-                编写
-              </button>
-              <button
-                id="markdown-preview-tab"
-                type="button"
-                role="tab"
-                :aria-selected="preview"
-                aria-controls="markdown-preview-panel"
-                :tabindex="preview ? 0 : -1"
-                @click="preview = true"
-                @keydown="navigateEditorTab"
-              >
-                预览
-              </button>
-            </div>
             <fieldset
-              v-show="isProject || !preview"
               class="editor-format-actions"
               aria-label="Markdown 格式工具"
-              :disabled="!isProject && preview"
             >
               <button
                 title="二级标题"
@@ -468,21 +441,11 @@ onBeforeRouteUpdate((to, from) => {
                 <Icon name="image" :size="18" />
               </button>
             </fieldset>
-            <span v-if="isProject">MARKDOWN</span>
+            <span>MARKDOWN</span>
           </div>
-          <div
-            id="markdown-editor-content"
-            class="editor-split"
-            :class="{ 'editor-single': !isProject }"
-          >
-            <div
-              v-show="isProject || !preview"
-              class="editor-source"
-              :id="!isProject ? 'markdown-write-panel' : undefined"
-              :role="!isProject ? 'tabpanel' : undefined"
-              :aria-labelledby="!isProject ? 'markdown-write-tab' : undefined"
-            >
-              <div v-if="isProject" class="editor-pane-label">
+          <div id="markdown-editor-content" class="editor-split">
+            <div class="editor-source">
+              <div class="editor-pane-label">
                 编辑 <span>{{ content.body.length }} 字符</span>
               </div>
               <textarea
@@ -491,31 +454,17 @@ onBeforeRouteUpdate((to, from) => {
                 aria-label="Markdown 正文"
                 spellcheck="false"
                 placeholder="从这里开始写…&#10;&#10;支持 Markdown、代码块、表格和图片。"
-                @paste="resetArticleBodyHeight"
               />
             </div>
-            <div
-              v-show="isProject || preview"
-              class="editor-preview"
-              :id="!isProject ? 'markdown-preview-panel' : undefined"
-              :role="!isProject ? 'tabpanel' : undefined"
-              :aria-labelledby="!isProject ? 'markdown-preview-tab' : undefined"
-              :tabindex="!isProject ? 0 : undefined"
-            >
-              <div v-if="isProject" class="editor-pane-label">
-                实时预览 <span>PREVIEW</span>
-              </div>
+            <div class="editor-preview">
+              <div class="editor-pane-label">实时预览 <span>PREVIEW</span></div>
               <div class="preview-body">
                 <MarkdownBody v-if="content.body" :source="content.body" />
                 <p
                   v-else-if="!content.images.length"
                   class="preview-placeholder"
                 >
-                  {{
-                    isProject
-                      ? "你写下的文字，会在这里慢慢成形。"
-                      : "暂无可预览的内容。"
-                  }}
+                  你写下的文字，会在这里慢慢成形。
                 </p>
                 <Gallery :images="content.images" />
               </div>
@@ -531,17 +480,11 @@ onBeforeRouteUpdate((to, from) => {
               content.status === "published" ? "已发布" : "草稿"
             }}</span>
           </div>
-          <p class="muted small-text">
-            {{
-              content.status === "published"
-                ? "内容已发布，保存后立即更新。"
-                : "草稿仅在后台可见。"
-            }}
-          </p>
           <label v-if="!isProject" class="checkbox-label">
             <input type="checkbox" v-model="content.hidden" :disabled="busy" />
-            隐藏文章（发布后仅通过链接访问）
+            隐藏文章
           </label>
+          <br>
           <PublishedAtField
             v-if="!isProject || content.video"
             v-model="content.published_at"

@@ -17,7 +17,7 @@ const localTime = computed({
 </script>
 <template>
   <label class="published-field">
-    发布时间（北京时间）
+    发布时间
     <input
       v-model="localTime"
       type="datetime-local"

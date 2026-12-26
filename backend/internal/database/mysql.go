@@ -155,6 +155,14 @@ func Migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='contents' AND column_name='preview_theme'").Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		if err := executeSchema(db, migrations.ArticleThemesSchema); err != nil {
+			return err
+		}
+	}
 	// Backfill only missing positions so retries never reset curated sections.
 	_, err := db.Exec("UPDATE contents SET featured_order=sort_order,updated_at=updated_at WHERE kind='project' AND featured_order IS NULL")
 	return err

@@ -442,7 +442,9 @@ test("选图先进入队列，显示每个文件状态，重试失败项并随�
   expect(retries[0]!.key).toMatch(/^[0-9a-f]{32}$/);
   expect(retries[1]!.key).toBe(retries[0]!.key);
   await picker.getByRole("button", { name: "关闭图片选择" }).click();
-  await expect(page.getByLabel("Markdown 正文")).toHaveValue("");
+  await expect(
+    page.getByLabel("Markdown 正文").locator(".cm-placeholder"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "保存草稿" }).click();
   await expect(page).toHaveURL(/\/admin\/contents\/42$/);
   expect(state.claimed).toEqual(

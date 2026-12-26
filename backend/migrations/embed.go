@@ -35,3 +35,6 @@ var ProjectsSchema string
 
 //go:embed 011_featured_order.sql
 var FeaturedOrderSchema string
+
+//go:embed 012_article_themes.sql
+var ArticleThemesSchema string

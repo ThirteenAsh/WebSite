@@ -78,15 +78,6 @@ function toggle(id: number) {
 onMounted(load);
 </script>
 <template>
-  <div class="info-strip">
-    <Icon name="code" :size="19" /><span
-      >每天自动同步一次仓库信息。导入的项目先存为草稿，不会自动公开。</span
-    ><button class="btn secondary" :disabled="syncing" @click="sync">
-      <Icon name="refresh" :class="{ spinning: syncing }" :size="17" />{{
-        syncing ? "正在同步…" : "同步已选项目"
-      }}
-    </button>
-  </div>
   <div v-if="syncResult" class="admin-panel sync-result">
     <strong>本次同步更新 {{ syncResult.updated }} 个项目</strong>
     <p v-if="!syncResult.errors.length" class="muted">
@@ -156,8 +147,13 @@ onMounted(load);
       >
     </div>
     <div class="github-import-bar">
-      <span>已选 {{ chosen.size }} 个仓库</span
-      ><button
+      <span>已选 {{ chosen.size }} 个仓库</span>
+      <button class="btn secondary" :disabled="syncing" @click="sync">
+        <Icon name="refresh" :class="{ spinning: syncing }" :size="17" />{{
+          syncing ? "正在同步…" : "同步已选项目"
+        }}
+      </button>
+      <button
         class="btn primary"
         :disabled="!chosen.size || importing || loading"
         @click="add"

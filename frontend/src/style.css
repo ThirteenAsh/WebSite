@@ -2000,24 +2000,6 @@ hr {
 .inline-actions .input-icon {
   width: 280px;
 }
-.info-strip {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: #f8edcf;
-  border: 1px solid #daca9d;
-  border-radius: 8px;
-  padding: 13px 17px;
-  color: #7b6a46;
-  font-size: 14px;
-  margin-bottom: 23px;
-}
-.info-strip > .text-link,
-.info-strip > .btn {
-  margin-left: auto;
-  white-space: nowrap;
-  font-size: 14px;
-}
 .repo-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2081,10 +2063,13 @@ hr {
 .repo-choice-bottom > span:nth-child(2) {
   margin-left: auto;
 }
+.github-import-bar > span {
+  margin-right: auto;
+}
 .github-import-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   border-top: 1px solid var(--line);
   padding-top: 21px;
   margin-top: 23px;
@@ -2666,92 +2651,12 @@ label > .paper-select {
   letter-spacing: 1px;
   color: var(--muted);
 }
-.markdown-editor--article {
-  border-radius: 7px;
-}
-.markdown-editor--article .editor-toolbar {
-  min-height: 44px;
-  padding: 0 10px 0 0;
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.editor-write-tabs {
-  display: flex;
-  flex-shrink: 0;
-  align-self: stretch;
-  margin: -1px 0 -1px -1px;
-}
-.editor-toolbar .editor-write-tabs button {
-  position: relative;
-  width: auto;
-  height: 45px;
-  padding: 0 19px;
-  border: 1px solid transparent;
-  border-radius: 6px 6px 0 0;
-  color: var(--muted);
-  font-weight: 500;
-}
-.editor-toolbar .editor-write-tabs button[aria-selected="true"],
-.editor-toolbar .editor-write-tabs button[aria-selected="true"]:hover {
-  border-color: var(--line);
-  border-bottom-color: var(--paper);
-  background: var(--paper);
-  color: var(--ink);
-}
-.admin-shell
-  .markdown-editor--article
-  .editor-write-tabs
-  button:not(:disabled):not(.disabled):is(:hover, :active) {
-  transform: none;
-}
-.editor-toolbar .editor-write-tabs button:focus-visible {
-  outline-offset: -4px;
-}
-.markdown-editor--article .editor-format-actions {
-  margin-left: auto;
-}
-.markdown-editor--article .editor-single {
-  min-height: 360px;
-}
-.markdown-editor--article .editor-source {
-  padding: 8px;
-}
-.markdown-editor--article .editor-source > textarea {
-  min-height: 344px;
-  max-height: min(75vh, 780px);
-  field-sizing: content;
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-size: 14px;
-}
-.markdown-editor--article .editor-source > textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.markdown-editor--article .preview-body {
-  min-height: 360px;
-  padding: 20px;
-}
-.markdown-editor--article .preview-placeholder {
-  font-size: 14px;
-  opacity: 1;
-}
-.editor-format-actions:disabled button {
-  cursor: default;
-}
 .editor-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 560px;
 }
-.editor-single {
-  grid-template-columns: minmax(0, 1fr);
-}
-.editor-single .editor-source {
-  border-right: 0;
-}
+
 .editor-source {
   border-right: 1px solid var(--line);
   display: flex;
@@ -3450,6 +3355,25 @@ label > .paper-select {
   }
 }
 /* 长文章详情以整页笔记纸呈现，不使用描边卡片。 */
+:is(.article-composer, .article-body) .md-editor-preview img[data-align] {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
+}
+:is(.article-composer, .article-body) .md-editor-preview img[data-align="left"] {
+  margin-left: 0;
+}
+:is(.article-composer, .article-body) .md-editor-preview img[data-align="right"] {
+  margin-right: 0;
+}
+
+:is(.article-composer, .article-body)
+  .md-editor
+  .md-editor-preview:is(.mk-cute-theme, .smart-blue-theme) {
+  background-image: none;
+}
+
 .notebook-page {
   --notebook-rule: rgba(119, 144, 157, 0.13);
   --notebook-margin: rgba(211, 107, 90, 0.3);
@@ -4064,7 +3988,7 @@ input[type="checkbox"]:disabled {
     font-size: 13px;
   }
   .admin-shell
-    .admin-panel:not(.content-table-panel, .media-card, .markdown-editor) {
+    .admin-panel:not(.content-table-panel, .media-card, .markdown-editor, .article-composer) {
     padding: 16px;
   }
   .admin-shell .panel-heading {
@@ -4104,8 +4028,7 @@ input[type="checkbox"]:disabled {
   .editor-toolbar > span {
     display: none;
   }
-  .editor-toolbar,
-  .markdown-editor--article .editor-toolbar {
+  .editor-toolbar {
     padding: 0;
     gap: 0;
   }
@@ -4119,30 +4042,20 @@ input[type="checkbox"]:disabled {
     width: min(13%, 48px);
     height: 40px;
   }
-  .editor-write-tabs {
-    width: 100%;
-    margin: 0;
-  }
-  .editor-write-tabs button {
-    flex: 1;
-  }
   .editor-source {
     border-right: 0;
   }
-  .editor-source > textarea,
-  .markdown-editor--article .editor-source > textarea {
+  .editor-source > textarea {
     min-height: clamp(260px, 45svh, 480px);
     padding: 12px;
   }
-  .editor-split,
-  .markdown-editor--article .editor-single {
+  .editor-split {
     min-height: 0;
   }
   .editor-preview {
     border-top: 1px solid var(--line);
   }
-  .preview-body,
-  .markdown-editor--article .preview-body {
+  .preview-body {
     padding: 14px;
     overflow-wrap: anywhere;
   }
@@ -4179,16 +4092,11 @@ input[type="checkbox"]:disabled {
   .repo-choice-bottom {
     gap: 6px;
   }
-  .info-strip {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    font-size: 13px;
-    margin-bottom: 16px;
-  }
-  .info-strip > button.btn {
-    grid-column: 1/-1;
+  .github-import-bar > span {
     width: 100%;
+  }
+  .github-import-bar .btn {
+    flex: 1 1 125px;
   }
   .github-panel .inline-actions {
     width: 100%;

@@ -18,6 +18,8 @@ export interface Content {
   project_type?: "software" | "video";
   video?: import("./bilibili").Video;
   article_code?: string;
+  preview_theme?: string;
+  code_theme?: keyof typeof import("./articleMarkdown").palettes;
   id: number;
   kind: "project" | "article" | "moment";
   label: string;
@@ -175,6 +177,9 @@ export function blankContent(kind: Content["kind"] = "article"): Content {
     title: "",
     summary: "",
     body: "",
+    ...(kind === "article"
+      ? { preview_theme: "default", code_theme: "github" as const }
+      : {}),
     cover_url: "",
     images: [],
     tech_stack: [],

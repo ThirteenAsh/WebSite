@@ -367,10 +367,19 @@ func TestIntegration(t *testing.T) {
 		_ = json.Unmarshal(encoded, &createBody)
 		createBody["created_at"] = ""
 		createBody["updated_at"] = ""
+		createBody["preview_theme"], createBody["code_theme"] = "vuepress", "atom"
 		raw := request(admin, "POST", "/api/admin/contents", createBody, 201, csrf)
 		var saved map[string]int64
 		_ = json.Unmarshal(raw, &saved)
 		contentID = saved["id"]
+		var draft model.Content
+		draftURL := fmt.Sprintf("/api/admin/contents/%d", contentID)
+		if err := json.Unmarshal(request(admin, "GET", draftURL, nil, 200, csrf), &draft); err != nil || draft.PreviewTheme != "vuepress" || draft.CodeTheme != "atom" {
+			t.Fatal("草稿主题未保存", err)
+		}
+		c.PreviewTheme = "unknown"
+		request(admin, "PUT", draftURL, c, 400, csrf)
+		c.PreviewTheme = "cyanosis"
 		articlePath = publicContentPath(contentID)
 		path := articlePath
 		request(visitor, "GET", path, nil, 404, "")
@@ -383,6 +392,10 @@ func TestIntegration(t *testing.T) {
 		c.Status = "published"
 		request(admin, "PUT", fmt.Sprintf("/api/admin/contents/%d", contentID), c, 200, csrf)
 		raw = request(visitor, "GET", path, nil, 200, "")
+		var publishedArticle model.Content
+		if err := json.Unmarshal(raw, &publishedArticle); err != nil || publishedArticle.PreviewTheme != "cyanosis" || publishedArticle.CodeTheme != "atom" {
+			t.Fatal("发布时应更新正文主题并保留未提交的代码主题", err)
+		}
 		if !strings.Contains(string(raw), "中文检索") {
 			t.Fatal("正文丢失")
 		}

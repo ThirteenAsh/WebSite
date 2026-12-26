@@ -44,6 +44,8 @@ type Content struct {
 	Title           string        `json:"title"`
 	Summary         string        `json:"summary"`
 	Body            string        `json:"body"`
+	PreviewTheme    string        `json:"preview_theme,omitempty"`
+	CodeTheme       string        `json:"code_theme,omitempty"`
 	BodyPreview     string        `json:"body_preview,omitempty"`
 	CoverURL        string        `json:"cover_url"`
 	Images          []string      `json:"images"`

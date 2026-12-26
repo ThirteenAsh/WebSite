@@ -13,7 +13,7 @@ import (
 const ArticleCodeSQL = "CONCAT('a',REPLACE(REPLACE(TO_BASE64(RANDOM_BYTES(12)),'+','-'),'/','_'))"
 
 const ContentFrom = " FROM contents LEFT JOIN project_software s ON s.content_id=contents.id LEFT JOIN project_github g ON g.content_id=contents.id LEFT JOIN project_video v ON v.content_id=contents.id "
-const ContentColumns = `id,COALESCE(article_code,''),kind,label,title,summary,body,cover_url,images,tech_stack,status,hidden,featured,sort_order,
+const ContentColumns = `id,COALESCE(article_code,''),kind,label,title,summary,body,preview_theme,code_theme,cover_url,images,tech_stack,status,hidden,featured,sort_order,
  COALESCE(repo_sync_paused,0),repo_id,COALESCE(repo_full_name,''),COALESCE(repo_name,''),COALESCE(repo_description,''),COALESCE(repo_language,''),COALESCE(repo_url,''),repo_updated_at,repo_overrides,
  COALESCE(demo_url,''),COALESCE(docs_url,''),COALESCE(release_url,''),view_count,like_count,published_at,created_at,updated_at,
  COALESCE(project_type,''),COALESCE(video_id,''),COALESCE(v.page,1),COALESCE(duration,0),COALESCE(autoplay,0),COALESCE(danmaku,0)`
@@ -24,9 +24,12 @@ func ScanContent(row scanner) (model.Content, error) {
 	var c model.Content
 	var video model.Video
 	var images, stack, overrides []byte
-	err := row.Scan(&c.ID, &c.ArticleCode, &c.Kind, &c.Label, &c.Title, &c.Summary, &c.Body, &c.CoverURL, &images, &stack, &c.Status, &c.Hidden, &c.Featured, &c.SortOrder, &c.RepoSyncPaused, &c.RepoID, &c.RepoFullName, &c.RepoName, &c.RepoDescription, &c.RepoLanguage, &c.RepoURL, &c.RepoUpdatedAt, &overrides, &c.DemoURL, &c.DocsURL, &c.ReleaseURL, &c.ViewCount, &c.LikeCount, &c.PublishedAt, &c.CreatedAt, &c.UpdatedAt, &c.ProjectType, &video.ID, &video.Page, &video.Duration, &video.Autoplay, &video.Danmaku)
+	err := row.Scan(&c.ID, &c.ArticleCode, &c.Kind, &c.Label, &c.Title, &c.Summary, &c.Body, &c.PreviewTheme, &c.CodeTheme, &c.CoverURL, &images, &stack, &c.Status, &c.Hidden, &c.Featured, &c.SortOrder, &c.RepoSyncPaused, &c.RepoID, &c.RepoFullName, &c.RepoName, &c.RepoDescription, &c.RepoLanguage, &c.RepoURL, &c.RepoUpdatedAt, &overrides, &c.DemoURL, &c.DocsURL, &c.ReleaseURL, &c.ViewCount, &c.LikeCount, &c.PublishedAt, &c.CreatedAt, &c.UpdatedAt, &c.ProjectType, &video.ID, &video.Page, &video.Duration, &video.Autoplay, &video.Danmaku)
 	if err != nil {
 		return c, err
+	}
+	if c.Kind != "article" {
+		c.PreviewTheme, c.CodeTheme = "", ""
 	}
 	if err = json.Unmarshal(images, &c.Images); err != nil {
 		return c, err
@@ -59,8 +62,8 @@ func InsertContent(ctx context.Context, tx *sql.Tx, c model.Content) (int64, err
 		c.ProjectType = "software"
 	}
 	images, _ := json.Marshal(c.Images)
-	result, err := tx.ExecContext(ctx, `INSERT INTO contents(kind,article_code,project_type,label,title,summary,body,cover_url,images,status,hidden,featured,sort_order,featured_order,published_at)
- VALUES(?,IF(?='article',`+ArticleCodeSQL+`,NULL),NULLIF(?,''),?,?,?,?,?,?,?,?,?,?,IF(?='project',?,NULL),?)`, c.Kind, c.Kind, c.ProjectType, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, c.Status, c.Hidden, c.Featured, c.SortOrder, c.Kind, c.SortOrder, c.PublishedAt)
+	result, err := tx.ExecContext(ctx, `INSERT INTO contents(kind,article_code,project_type,label,title,summary,body,cover_url,images,status,hidden,featured,sort_order,featured_order,published_at,preview_theme,code_theme)
+ VALUES(?,IF(?='article',`+ArticleCodeSQL+`,NULL),NULLIF(?,''),?,?,?,?,?,?,?,?,?,?,IF(?='project',?,NULL),?,COALESCE(NULLIF(?,''),'default'),COALESCE(NULLIF(?,''),'github'))`, c.Kind, c.Kind, c.ProjectType, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, c.Status, c.Hidden, c.Featured, c.SortOrder, c.Kind, c.SortOrder, c.PublishedAt, c.PreviewTheme, c.CodeTheme)
 	if err != nil {
 		return 0, err
 	}

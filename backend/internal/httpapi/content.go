@@ -316,7 +316,9 @@ func (a *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		published = &now
 	}
 	images, _ := json.Marshal(c.Images)
-	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,cover_url=?,images=?,status=?,hidden=?,featured=?,sort_order=?,published_at=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.CoverURL, images, c.Status, c.Hidden, c.Featured, c.SortOrder, published, id)
+	_, e = tx.ExecContext(r.Context(), `UPDATE contents SET label=?,title=?,summary=?,body=?,
+ preview_theme=COALESCE(NULLIF(?,''),preview_theme),code_theme=COALESCE(NULLIF(?,''),code_theme),
+ cover_url=?,images=?,status=?,hidden=?,featured=?,sort_order=?,published_at=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, c.Label, c.Title, c.Summary, c.Body, c.PreviewTheme, c.CodeTheme, c.CoverURL, images, c.Status, c.Hidden, c.Featured, c.SortOrder, published, id)
 	if e != nil {
 		serverError(w, e)
 		return

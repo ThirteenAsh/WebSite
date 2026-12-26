@@ -23,6 +23,8 @@ type contentInput struct {
 	Title          string               `json:"title"`
 	Summary        string               `json:"summary"`
 	Body           string               `json:"body"`
+	PreviewTheme   string               `json:"preview_theme"`
+	CodeTheme      string               `json:"code_theme"`
 	CoverURL       string               `json:"cover_url"`
 	Images         []string             `json:"images"`
 	TechStack      []string             `json:"tech_stack"`
@@ -41,6 +43,9 @@ func (v contentInput) content() model.Content {
 	c := model.Content{Kind: v.Kind, Label: v.Label, Title: v.Title, Summary: v.Summary, Body: v.Body, CoverURL: v.CoverURL, Images: v.Images, TechStack: v.TechStack, Status: v.Status, Featured: v.Featured, SortOrder: v.SortOrder, DemoURL: v.DemoURL, DocsURL: v.DocsURL, ReleaseURL: v.ReleaseURL}
 	c.ProjectType, c.Video = v.ProjectType, v.Video
 	c.Hidden = v.Kind == "article" && v.Hidden
+	if v.Kind == "article" {
+		c.PreviewTheme, c.CodeTheme = v.PreviewTheme, v.CodeTheme
+	}
 	if v.PublishedAt != nil && (v.Kind == "article" || v.Kind == "moment" || (v.Kind == "project" && v.ProjectType == "video")) {
 		published := v.PublishedAt.UTC()
 		c.PublishedAt = &published
@@ -80,6 +85,18 @@ func validateContent(c *model.Content) error {
 	}
 	if c.Status != "draft" && c.Status != "published" {
 		return errors.New("发布状态无效")
+	}
+	if c.Kind == "article" {
+		switch c.PreviewTheme {
+		case "", "default", "github", "vuepress", "mk-cute", "smart-blue", "cyanosis":
+		default:
+			return errors.New("正文主题无效")
+		}
+		switch c.CodeTheme {
+		case "", "github", "atom", "a11y", "gradient", "kimbie", "paraiso", "qtcreator", "stackoverflow":
+		default:
+			return errors.New("代码主题无效")
+		}
 	}
 	if c.Kind == "moment" {
 		// 日常只保留配文和有序图片，不再使用文章的标题、标记或封面等字段。

@@ -107,7 +107,7 @@ test("窄屏后台导航、管理卡片、编辑器、图片库和设置无需�
     ["moments", ".record-title"],
     ["projects?view=github", ".repo-choice"],
     ["projects/1", ".repo-card-editor"],
-    ["contents/2", ".editor-source"],
+    ["contents/2", ".cm-content"],
     ["moments/new", ".moment-composer"],
     ["media", ".media-card"],
     ["settings", ".settings-panel"],

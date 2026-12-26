@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { defineAsyncComponent, computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, errorMessage, ensureVisitor, notify } from "../lib/api";
 import {
@@ -25,6 +25,9 @@ const route = useRoute(),
   missing = ref(false);
 const isProject = computed(() => content.value?.kind === "project");
 const labels = computed(() => splitLineTags(content.value?.label));
+const ArticleBody = defineAsyncComponent(
+  () => import("../components/ArticleBody.vue"),
+);
 const readingBody = ref<HTMLElement>();
 let visit: ReturnType<typeof measurePage> | undefined;
 watch(
@@ -118,9 +121,12 @@ async function share() {
     class="detail-page"
     :class="{ 'notebook-page': !isProject }"
   >
-    <button type="button" class="text-link detail-back" @click="goBack">
-      <Icon name="back" :size="17" />返回上一页
-    </button>
+    <div class="detail-navigation">
+      <div v-if="!isProject" id="article-navigation"></div>
+      <button type="button" class="text-link detail-back" @click="goBack">
+        <Icon name="back" :size="17" />返回上一页
+      </button>
+    </div>
     <header class="detail-header">
       <p class="eyebrow">
         {{
@@ -167,10 +173,13 @@ async function share() {
     />
     <div class="detail-body" :class="{ 'paper-card': isProject }">
       <div ref="readingBody">
-        <MarkdownBody
+        <ArticleBody
+          v-if="content.kind === 'article'"
           :source="content.body"
-          :preview-images="content.kind === 'article'"
+          :preview-theme="content.preview_theme"
+          :code-theme="content.code_theme"
         />
+        <MarkdownBody v-else :source="content.body" />
         <p
           v-if="!content.video && !content.body && !content.images.length"
           class="muted"
@@ -197,6 +206,30 @@ async function share() {
   </article>
 </template>
 <style scoped>
+.detail-navigation,
+#article-navigation {
+  display: contents;
+}
+@media (width < 1160px) {
+  .notebook-page .detail-navigation {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 28px;
+  }
+  .notebook-page .detail-navigation:has(#article-navigation:not(:empty)) {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    min-height: 46px;
+    padding-top: env(safe-area-inset-top);
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .notebook-page .detail-back {
+    margin-bottom: 0;
+  }
+}
 .moment-detail {
   max-width: 700px;
   margin: 25px auto 70px;

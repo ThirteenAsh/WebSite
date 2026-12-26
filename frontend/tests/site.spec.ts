@@ -334,10 +334,10 @@ test("Markdown 编辑、草稿隐藏、发布、搜索、点赞和撤回", async
       .fill(
         '## 真实预览\n\n**中文全文检索验收**，支持代码和表格。\n\n```go\nfmt.Println("hello")\n```\n\n| 项目 | 状态 |\n| --- | --- |\n| 发布流程 | 正常 |\n\n<script>window.__unsafe = true</script>',
       );
-    await page.getByRole("tab", { name: "预览", exact: true }).click();
-    await expect(page.locator(".preview-body h2")).toHaveText("真实预览");
-    await expect(page.locator(".preview-body table")).toBeVisible();
-    await expect(page.locator(".preview-body script")).toHaveCount(0);
+
+    await expect(page.locator(".md-editor-preview h2")).toHaveText("真实预览");
+    await expect(page.locator(".md-editor-preview table")).toBeVisible();
+    await expect(page.locator(".md-editor-preview script")).toHaveCount(0);
     await page.getByRole("button", { name: "保存草稿", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/contents\/\d+$/);
     id = Number(page.url().split("/").pop());
